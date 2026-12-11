@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Maharaj Ji Ram Jyoti",
+  "short_name": "Ram Jyoti",
+  "description": "A peaceful, non-commercial digital seva inspired by Neem Karoli Baba Maharaj Ji. Remember Shri Ram, one naam at a time.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf7ef",
+  "theme_color": "#18372f",
+  "lang": "hi",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
