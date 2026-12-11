@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarCheck, Download, Flame, Heart, LockKeyhole, Save } from 'lucide-react';
 import { BHAKTI_JOURNAL_STORAGE_KEY, getJournalStats, makeJournalEntry, sanitizeJournal } from '@/lib/bhakti-journal.js';
@@ -65,7 +66,12 @@ export default function PhaseEightJournal({ language }: { language: Language }) 
   }
 
   return <section className="section phase-eight-journal" id="daily-bhakti-calendar">
-    <div className="section-heading"><span className="section-kicker">{t.kicker}</span><h2>{t.title}</h2><p>{t.intro}</p></div>
+    <div className="section-heading section-heading-with-art">
+      <div className="heading-art-badge">
+        <Image src="/images/vrindavan-samadhi-mandir.webp" alt={language === 'gu' ? 'શ્રી નીમ કરોલી બાબા સમાધિ મંદિર, વૃંદાવન' : language === 'hi' ? 'श्री नीम करोली बाबा समाधि मंदिर, वृंदावन' : 'Neem Karoli Baba Samadhi Mandir, Vrindavan'} width={720} height={1087} sizes="72px" className="heading-art-img" />
+      </div>
+      <span className="section-kicker">{t.kicker}</span><h2>{t.title}</h2><p>{t.intro}</p>
+    </div>
     <div className="phase-eight-panel">
       <div className="phase-eight-stats">
         <div><CalendarCheck size={19}/><strong>{stats.completedDays}</strong><span>{t.days}</span></div>

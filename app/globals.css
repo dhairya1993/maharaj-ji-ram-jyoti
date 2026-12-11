@@ -38,7 +38,46 @@
 /* Phase 9 — device-native mantra listening and repeat practice */
 .phase-nine-audio{max-width:1040px}.phase-nine-panel{max-width:850px;margin:0 auto;padding:26px;border:1px solid var(--line);border-radius:18px;background:#fffdf8;box-shadow:0 14px 40px rgba(39,51,40,.045)}.phase-nine-topline{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}.phase-nine-topline>span:first-child{display:flex;align-items:center;gap:8px;color:#987443;font:11px Arial,sans-serif}.phase-nine-status{padding:7px 11px;border-radius:20px;background:#f5f0e6;color:#7c786b;font:10px Arial,sans-serif}.phase-nine-status.is-playing{background:#edf4e9;color:#47734f}.phase-nine-status.is-paused{background:#f8f0df;color:#96723c}.phase-nine-field{display:grid;gap:8px;color:var(--forest);font-size:12px}.phase-nine-field select{width:100%;height:43px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:#455248;font:12px Arial,sans-serif}.phase-nine-mantra{margin:18px 0;padding:25px 18px;border:1px solid #eee4d3;border-radius:14px;background:radial-gradient(circle at 50% 0%,#fffaf0,#f7f1e6);text-align:center;color:#a17a42}.phase-nine-mantra h3{margin:9px 0;color:var(--forest);font-size:19px;font-weight:400}.phase-nine-mantra p{margin:10px 0;color:#856239;font-size:clamp(21px,3vw,28px);line-height:1.7;overflow-wrap:anywhere}.phase-nine-mantra small{display:block;color:#82877d;font:10px/1.6 Arial,sans-serif}.phase-nine-controls{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}.phase-nine-repeat{width:130px;flex:none}.phase-nine-buttons{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}.phase-nine-buttons .button{min-height:42px;padding:0 16px;font-size:11px}.phase-nine-progress{margin-top:23px}.phase-nine-progress>div:first-child{display:flex;justify-content:space-between;gap:10px;color:#7c8479;font:10px Arial,sans-serif}.phase-nine-progress strong{color:var(--forest);font-weight:500}.phase-nine-track{height:7px;margin-top:9px;border-radius:9px;background:#eee9df;overflow:hidden}.phase-nine-track span{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#9aaf82,#d3a75e);transition:width .2s ease}.phase-nine-note{display:flex;align-items:flex-start;gap:8px;margin:17px 0 0;color:#85877d;font:10px/1.7 Arial,sans-serif}.phase-nine-note svg{flex:none;color:#a47b3f;margin-top:1px}@media(max-width:620px){.phase-nine-panel{padding:17px}.phase-nine-controls{align-items:stretch;flex-direction:column}.phase-nine-repeat{width:100%}.phase-nine-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.phase-nine-buttons .button{width:100%;padding:0 9px}.phase-nine-topline{align-items:flex-start}.phase-nine-mantra{padding:20px 12px}}
 
-/* Devotional imagery — Maharaj Ji & Hanuman Ji frames */
+/* Devotional imagery — Brand Logo, Hero Split, Maharaj Ji Darshan & Hanuman Ji Galleries */
+.brand-lockup{display:inline-flex;align-items:center;gap:11px;min-width:0}
+.brand-emblem{position:relative;flex:none;width:42px;height:42px;border-radius:50%;padding:2px;background:linear-gradient(135deg,#d8b679,#a97a38);box-shadow:0 2px 10px rgba(24,55,47,.16);display:grid;place-items:center}
+.brand-emblem-img{width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #18372f;display:block}
+.brand-emblem-dot{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;background:radial-gradient(circle,#fff4c2 0%,#d79c43 70%);border:2px solid #fffdf8}
+.brand-tagline{display:block;font:9px/1.2 Arial,sans-serif;letter-spacing:.3px;font-style:normal;color:#7a6a4d;margin-top:1px}
+.brand-lockup-footer{text-align:left}
+.brand-lockup-footer .brand-copy strong{color:#efd9a9}
+.brand-lockup-footer .brand-copy small{color:#c9a86c}
+.brand-lockup-footer .brand-tagline{color:#b6c3b7}
+.desktop-nav{gap:20px}
+.desktop-nav button{white-space:nowrap;font-size:12px}
+
+.hero{padding:64px 24px 66px}
+.hero-split{position:relative;z-index:2;max-width:1100px;width:100%;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(260px,350px);gap:42px;align-items:center}
+.hero-content{text-align:left;max-width:650px}
+.eyebrow{justify-content:flex-start;letter-spacing:.6px;font-size:12px;text-transform:none}
+.hero h1{margin:0;font-size:clamp(30px,4.2vw,50px);line-height:1.22}
+.hero-text{margin:16px 0 10px;max-width:580px}
+.hero-sub-en{font:13px/1.7 Arial,sans-serif;color:#dfd4bc;margin:0 0 18px}
+.hero-mantra{margin:16px 0 24px}
+.hero-buttons{justify-content:flex-start}
+.hero-footnote{justify-content:flex-start}
+.hero-global-live{margin-top:22px;display:inline-flex;flex-wrap:wrap;gap:18px;padding:12px 18px;border:1px solid rgba(232,210,166,.22);border-radius:14px;background:rgba(255,255,255,.05)}
+.hero-global-live>div{display:grid;gap:2px}
+.hero-global-live strong{font-size:19px;font-weight:400;color:#fff5df}
+.hero-global-live span{font:10px Arial,sans-serif;color:#c2cfc3}
+
+.hero-portrait-card{position:relative;margin:0;padding:14px;border-radius:20px;background:rgba(255,253,248,.07);border:1px solid rgba(235,208,154,.28);box-shadow:0 24px 60px rgba(7,19,14,.38);text-align:center}
+.hero-portrait-halo{position:absolute;inset:-18px;border-radius:28px;background:radial-gradient(circle,rgba(219,179,108,.18),transparent 70%);pointer-events:none}
+.hero-portrait-frame{position:relative;border-radius:14px;overflow:hidden;border:1px solid rgba(241,218,170,.35);background:#163027}
+.hero-portrait-img{width:100%;height:auto;display:block}
+.hero-portrait-caption{position:relative;margin-top:12px;font-size:15px;color:#f3dfb4;letter-spacing:.3px}
+
+.global-banner{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(240px,340px);gap:26px;align-items:center;margin-bottom:28px}
+.global-banner .global-heading{text-align:left;margin:0;max-width:none}
+.global-visual-card{margin:0;padding:10px;border:1px solid rgba(232,210,166,.22);border-radius:16px;background:rgba(255,255,255,.05);text-align:center}
+.global-visual-img{width:100%;height:auto;border-radius:10px;display:block}
+.global-visual-card figcaption{margin-top:9px;font:11px/1.5 Arial,sans-serif;color:#e5d3a7}
+
 .hanuman-card{margin:0;background:#fffdf8;border:1px solid #e9e1d3;box-shadow:0 12px 34px rgba(39,53,42,.045)}
 .devotional-frame{border-radius:12px;overflow:hidden;border:1px solid #eadfc9;background:#faf6eb}
 .hanuman-frame{max-width:240px;margin:0 auto}
@@ -46,11 +85,53 @@
 .devotional-caption{margin-top:12px;text-align:center;display:grid;gap:4px}
 .devotional-caption strong{font-size:16px;font-weight:500;color:var(--forest)}
 .devotional-caption span{font:11px/1.6 Arial,sans-serif;color:#7c8177}
-.maharaj-tribute{max-width:940px;margin:0 auto 28px;padding:26px;background:#fffdf8;border:1px solid var(--line);border-radius:18px;display:grid;grid-template-columns:minmax(200px,265px) minmax(0,1fr);gap:28px;align-items:center;box-shadow:0 12px 34px rgba(39,53,42,.045)}
+
+.maharaj-intro-section{padding-bottom:64px}
+.maharaj-tribute{max-width:960px;margin:0 auto;padding:28px;background:#fffdf8;border:1px solid var(--line);border-radius:18px;display:grid;grid-template-columns:minmax(210px,275px) minmax(0,1fr);gap:30px;align-items:center;box-shadow:0 12px 34px rgba(39,53,42,.045)}
 .maharaj-portrait-card{margin:0;padding:12px;border:1px solid #eadfc9;border-radius:15px;background:#faf6eb}
 .maharaj-portrait-frame{border-radius:10px;overflow:hidden;border:1px solid #e5d8bd;background:#f5efe0}
 .maharaj-tribute-copy h3{font-size:clamp(21px,2.5vw,26px);font-weight:400;color:var(--forest);margin:8px 0 12px}
-.maharaj-tribute-copy p{font:13px/1.85 Arial,sans-serif;color:#687469;margin:0 0 13px}
-.maharaj-tribute-copy .maharaj-motto{font:15px/1.7 Georgia,'Noto Serif Devanagari','Noto Sans Gujarati',serif;color:#8a6838;margin:0 0 10px}
+.maharaj-tribute-copy p{font:13px/1.85 Arial,sans-serif;color:#687469;margin:0 0 12px}
+.maharaj-tribute-copy .maharaj-motto{font:16px/1.7 Georgia,'Noto Serif Devanagari','Noto Sans Gujarati',serif;color:#8a6838;margin:0 0 10px}
+.maharaj-disclaimer{font:11px/1.7 Arial,sans-serif;color:#858a80}
+
+.darshan-gallery-section{padding:76px 25px}
+.darshan-gallery-inner{max-width:1080px;margin:0 auto}
+.darshan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.darshan-card{margin:0;background:#fffdf8;border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 28px rgba(39,53,42,.04);transition:transform .2s,box-shadow .2s}
+.darshan-card:hover{transform:translateY(-2px);box-shadow:0 14px 34px rgba(39,53,42,.08)}
+.darshan-image-button{border:0;padding:0;background:#f6f1e4;border-radius:11px;overflow:hidden;aspect-ratio:4/5;width:100%;display:block}
+.darshan-image{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
+.darshan-caption{display:grid;gap:4px;padding:2px 4px}
+.darshan-caption strong{font-size:14px;font-weight:500;color:var(--forest);line-height:1.45}
+.darshan-caption small{font:10px Arial,sans-serif;color:#858a80}
+
+.inspiration-feature{max-width:1020px;margin:0 auto 38px;padding:28px;background:#fffdf8;border:1px solid var(--line);border-radius:18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,330px);gap:28px;align-items:center;box-shadow:0 12px 34px rgba(39,53,42,.045)}
+.inspiration-copy h2{font-size:clamp(25px,3.2vw,34px);font-weight:400;color:var(--forest);margin:10px 0 14px}
+.inspiration-copy p{font:13px/1.85 Arial,sans-serif;color:#687469;margin:0 0 12px}
+.inspiration-sub{font:12px/1.8 Arial,sans-serif;color:#847451}
+.inspiration-frame-card{margin:0}
+
+.hanuman-bhakti-section{max-width:1120px;margin:0 auto}
+.hanuman-subline{font-size:18px!important;color:#8a6838!important;margin:8px 0 10px!important}
+.hanuman-note{font:13px/1.8 Arial,sans-serif;color:#788078;margin:0}
+.hanuman-gallery-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.hanuman-gallery-card{margin:0;padding:13px;background:#fffdf8;border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;gap:11px;box-shadow:0 10px 28px rgba(39,53,42,.04)}
+.hanuman-gallery-caption{display:grid;gap:5px;text-align:center;padding:2px}
+.hanuman-gallery-caption strong{font-size:15px;font-weight:500;color:var(--forest)}
+.hanuman-gallery-caption span{font:11px/1.6 Arial,sans-serif;color:#788078}
+
+.section-heading-with-art{display:grid;justify-items:center}
+.heading-art-badge{width:68px;height:68px;border-radius:50%;overflow:hidden;border:2px solid #dfcca5;background:#faf6eb;margin-bottom:12px;box-shadow:0 6px 18px rgba(39,53,42,.08)}
+.heading-art-img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
+
+.darshan-lightbox{position:relative;width:min(94vw,680px);max-height:92vh;overflow:auto;background:#fffdf8;border:1px solid #e4d1aa;border-radius:18px;padding:28px 24px 20px;text-align:center;box-shadow:0 24px 90px rgba(0,0,0,.4)}
+.darshan-lightbox-img-wrap{max-height:68vh;display:flex;justify-content:center;align-items:center;overflow:hidden;border-radius:12px;background:#faf6eb;border:1px solid #eadfc9}
+.darshan-lightbox-img{width:auto;max-width:100%;max-height:66vh;height:auto;display:block}
+.darshan-lightbox-caption{margin:14px 0 4px;display:inline-flex;align-items:center;gap:7px;font-size:16px;color:var(--forest)}
+.darshan-lightbox-credit{display:block;font:11px Arial,sans-serif;color:#858a80}
+
+@media(max-width:1020px){.desktop-nav{display:none}.mobile-menu-button{display:grid;width:35px;height:35px}.mobile-menu{position:absolute;display:grid;top:76px;left:0;right:0;background:#fffdf8;border-bottom:1px solid var(--line);padding:12px 20px;gap:0;box-shadow:0 12px 20px rgba(20,40,30,.08)}.mobile-menu button{text-align:left;padding:13px 5px;border-bottom:1px solid #f0ebdf}.mobile-menu button:last-child{border:0}.hanuman-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:860px){.hero-split{grid-template-columns:1fr;gap:28px;text-align:center}.hero-content{text-align:center;margin:0 auto}.eyebrow,.hero-buttons,.hero-footnote{justify-content:center}.hero-portrait-card{max-width:290px;margin:0 auto}.global-banner{grid-template-columns:1fr}.global-banner .global-heading{text-align:center}.global-visual-card{max-width:360px;margin:0 auto}.darshan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.inspiration-feature{grid-template-columns:1fr;text-align:center}.inspiration-frame-card{max-width:320px;margin:0 auto}}
 @media(max-width:800px){.hanuman-card{grid-column:1/-1}.maharaj-tribute{grid-template-columns:1fr;padding:22px;gap:20px;text-align:center}.maharaj-portrait-card{max-width:270px;width:100%;margin:0 auto}}
-@media(max-width:560px){.maharaj-tribute{padding:18px}.maharaj-portrait-card{max-width:240px}.hanuman-frame{max-width:220px}}
+@media(max-width:560px){.brand-tagline{display:none}.brand-emblem{width:34px;height:34px}.brand-copy strong,.brand-copy small{white-space:nowrap;letter-spacing:1.2px}.mobile-menu{top:63px}.hero{padding:46px 18px 56px}.hero-portrait-card{max-width:240px;padding:10px}.maharaj-tribute{padding:18px}.maharaj-portrait-card{max-width:240px}.hanuman-frame{max-width:220px}.darshan-grid{grid-template-columns:1fr}.hanuman-gallery-grid{grid-template-columns:1fr}.inspiration-feature{padding:18px}}

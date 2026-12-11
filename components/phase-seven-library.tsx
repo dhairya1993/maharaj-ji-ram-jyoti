@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useEffect, useMemo, useState } from 'react';
 import { BookHeart, Bookmark, BookmarkCheck, Copy, Search, Sparkles } from 'lucide-react';
 import { BHAKTI_LIBRARY_STORAGE_KEY, filterBhaktiEntries, sanitizeBookmarks } from '@/lib/bhakti-library.js';
@@ -74,7 +75,12 @@ export default function PhaseSevenLibrary({ language }: { language: Language }) 
   }
 
   return <section className="section phase-seven-library" id="bhakti-library-expanded">
-    <div className="section-heading"><span className="section-kicker">READ · REMEMBER · CHANT</span><h2>{t.title}</h2><p>{t.intro}</p></div>
+    <div className="section-heading section-heading-with-art">
+      <div className="heading-art-badge">
+        <Image src="/images/hanuman-ji-bhakti.webp" alt={language === 'gu' ? 'શ્રી હનુમાનજી — ભક્તિ પાઠ' : language === 'hi' ? 'श्री हनुमान जी — राम नाम पावन पाठ' : 'Lord Hanuman Ji reading Ram Naam pothi'} width={720} height={960} sizes="72px" className="heading-art-img" />
+      </div>
+      <span className="section-kicker">READ · REMEMBER · CHANT</span><h2>{t.title}</h2><p>{t.intro}</p>
+    </div>
     <div className="phase-seven-toolbar">
       <label className="phase-seven-search"><Search size={17}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.search} aria-label={t.search}/></label>
       <div className="phase-seven-filters" role="group" aria-label="Bhakti library filters">

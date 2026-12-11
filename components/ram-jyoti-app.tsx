@@ -3,10 +3,13 @@
 import Image from 'next/image';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  BookOpen, CalendarDays, ChevronDown, Flame, Flower2, Globe2,
-  Heart, History, Languages, Leaf, Menu, Moon,
+  CalendarDays, ChevronDown, Flame, Flower2, Globe2,
+  Heart, History, Languages, Leaf, Menu,
   RotateCcw, ShieldCheck, Sun, Volume2, VolumeX, X,
 } from 'lucide-react';
+import BrandLogo from '@/components/brand-logo';
+import MaharajDarshan from '@/components/maharaj-darshan';
+import HanumanBhakti from '@/components/hanuman-bhakti';
 import { addOneJaap, EMPTY_JAAP_STATE, JAAP_PER_MALA, localDateKey, sanitizeJaapState } from '@/lib/jaap';
 import AccountControl from '@/components/account-control';
 import { consumeOAuthCallbackAsync, getValidSession, importGuestSnapshot, loadCloudJaapStats, recordCloudJaap, resetCloudCurrentMala, type RamJyotiSession } from '@/lib/supabase-browser';
@@ -335,17 +338,17 @@ export default function RamJyotiApp() {
     <main id="main-content">
       <a className="skip-link" href="#jaap">Skip to Ram Naam Jaap</a>
       <header className="site-header">
-        <a className="brand" href="#home" aria-label="Maharaj Ji Ram Jyoti home">
-          <span className="brand-mark"><Flame size={22} strokeWidth={1.7} /></span>
-          <span className="brand-copy"><strong>MAHARAJ JI</strong><small>RAM JYOTI</small></span>
+        <a className="brand" href="#home" aria-label="Maharaj Ji Ram Jyoti — Dedicated to Neem Karoli Baba Maharaj Ji">
+          <BrandLogo variant="header" showTagline={true} />
         </a>
         <nav className="desktop-nav" aria-label="Main navigation">
           <button onClick={() => scrollTo('jaap')}>{t.navJaap}</button>
-          <button onClick={() => scrollTo('about')}>{t.navAbout}</button>
           <button onClick={() => scrollTo('maharaj')}>{t.navTeachings}</button>
+          <button onClick={() => scrollTo('darshan-gallery')}>{language === 'gu' ? 'દર્શન' : language === 'hi' ? 'दर्शन' : 'Darshan'}</button>
+          <button onClick={() => scrollTo('hanuman-bhakti')}>{language === 'gu' ? 'હનુમાનજી' : language === 'hi' ? 'हनुमान जी' : 'Hanuman Ji'}</button>
           <button onClick={() => scrollTo('sankalp')}>{language === 'gu' ? 'સંકલ્પ' : language === 'hi' ? 'संकल्प' : 'Sankalp'}</button>
           <button onClick={() => scrollTo('bhakti-library-expanded')}>{language === 'gu' ? 'ભક્તિ' : language === 'hi' ? 'भक्ति' : 'Bhakti'}</button>
-          <button onClick={() => scrollTo('mantra-audio')}>{language === 'gu' ? 'મંત્ર ઓડિયો' : language === 'hi' ? 'मंत्र ऑडियो' : 'Mantra Audio'}</button>
+          <button onClick={() => scrollTo('mantra-audio')}>{language === 'gu' ? 'મંત્ર ઓડિયો' : language === 'hi' ? 'मंत्र ऑडियो' : 'Audio'}</button>
         </nav>
         <div className="header-actions">
           <label className="language-select" aria-label={t.language}><Languages size={15} /><select value={language} onChange={(e) => setLanguage(e.target.value as Language)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="gu">ગુજરાતી</option></select><ChevronDown size={13} /></label>
@@ -353,20 +356,47 @@ export default function RamJyotiApp() {
           <button className="icon-button sound-toggle" onClick={() => setSound((v) => !v)} aria-label={sound ? t.soundOff : t.soundOn} title={t.sound}>{sound ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
           <button className="icon-button mobile-menu-button" onClick={() => setMobileMenu((v) => !v)} aria-label="Toggle menu">{mobileMenu ? <X /> : <Menu />}</button>
         </div>
-        {mobileMenu && <div className="mobile-menu"><button onClick={() => scrollTo('jaap')}>{t.navJaap}</button><button onClick={() => scrollTo('about')}>{t.navAbout}</button><button onClick={() => scrollTo('maharaj')}>{t.navTeachings}</button><button onClick={() => scrollTo('sankalp')}>{language === 'gu' ? 'સંકલ્પ' : language === 'hi' ? 'संकल्प' : 'Sankalp'}</button><button onClick={() => scrollTo('bhakti-library-expanded')}>{language === 'gu' ? 'ભક્તિ' : language === 'hi' ? 'भक्ति' : 'Bhakti'}</button><button onClick={() => scrollTo('mantra-audio')}>{language === 'gu' ? 'મંત્ર ઓડિયો' : language === 'hi' ? 'मंत्र ऑडियो' : 'Mantra Audio'}</button></div>}
+        {mobileMenu && <div className="mobile-menu"><button onClick={() => scrollTo('jaap')}>{t.navJaap}</button><button onClick={() => scrollTo('maharaj')}>{t.navTeachings}</button><button onClick={() => scrollTo('darshan-gallery')}>{language === 'gu' ? 'દર્શન' : language === 'hi' ? 'दर्शन' : 'Darshan'}</button><button onClick={() => scrollTo('hanuman-bhakti')}>{language === 'gu' ? 'હનુમાનજી' : language === 'hi' ? 'हनुमान जी' : 'Hanuman Ji'}</button><button onClick={() => scrollTo('sankalp')}>{language === 'gu' ? 'સંકલ્પ' : language === 'hi' ? 'संकल्प' : 'Sankalp'}</button><button onClick={() => scrollTo('bhakti-library-expanded')}>{language === 'gu' ? 'ભક્તિ' : language === 'hi' ? 'भक्ति' : 'Bhakti'}</button><button onClick={() => scrollTo('mantra-audio')}>{language === 'gu' ? 'મંત્ર ઓડિયો' : language === 'hi' ? 'मंत्र ऑडियो' : 'Mantra Audio'}</button></div>}
       </header>
 
       <section className="hero" id="home">
         <div className="hero-glow" />
-        <div className="hero-content">
-          <div className="eyebrow"><span />{t.eyebrow}<span /></div>
-          <div className="hero-symbol"><div className="sun-halo"><Sun size={48} strokeWidth={1} /></div><div className="hero-diya"><Flame size={54} strokeWidth={1.25} /></div></div>
-          <p className="hero-brand">MAHARAJ JI RAM JYOTI</p>
-          <h1>{t.heroTitle}</h1>
-          <p className="hero-text">{t.heroText}</p>
-          <p className="hero-mantra">{t.mantra}</p>
-          <div className="hero-buttons"><button className="button button-primary" onClick={() => scrollTo('jaap')}><Flame size={17} />{t.start}</button><button className="button button-quiet" onClick={() => scrollTo('about')}>{t.explore}<span>↗</span></button></div>
-          <div className="hero-footnote"><ShieldCheck size={14} /> Free to use · No account required · No advertisements</div>
+        <div className="hero-split">
+          <div className="hero-content">
+            <div className="eyebrow"><span />श्री नीम करोली बाबा महाराज जी को समर्पित<span /></div>
+            <p className="hero-brand">MAHARAJ JI RAM JYOTI · GLOBAL RAM NAAM SANKALP ABHIYAN</p>
+            <h1 lang="hi">एक विश्व, एक संकल्प, एक नाम — श्री राम</h1>
+            <p className="hero-text" lang="hi">बाबाजी की प्रेरणा से आइए, पूरी दुनिया में एक साथ श्री राम नाम का जाप करें।</p>
+            <p className="hero-sub-en">A Global Ram Naam Sankalp, Dedicated to Neem Karoli Baba Maharaj Ji.</p>
+            <p className="hero-mantra">{t.mantra}</p>
+            <div className="hero-buttons">
+              <button className="button button-primary" onClick={() => scrollTo('jaap')}><Flame size={17} />राम नाम जाप शुरू करें</button>
+              <button className="button button-quiet" onClick={() => scrollTo('global-ram-naam')}>वैश्विक राम नाम संकल्प से जुड़ें<span>↗</span></button>
+            </div>
+            {globalStatus === 'ready' && globalTotals && (
+              <div className="hero-global-live" aria-label="Live global Ram Naam Sankalp totals">
+                <div><strong>{formatNumber(globalTotals.total_jaap, language)}</strong><span>{t.globalTotal}</span></div>
+                <div><strong>{formatNumber(globalTotals.today_jaap, language)}</strong><span>{t.globalToday}</span></div>
+                <div><strong>{formatNumber(globalTotals.participants, language)}</strong><span>{t.globalPeople}</span></div>
+              </div>
+            )}
+            <div className="hero-footnote"><ShieldCheck size={14} /> Free to use · No account required · No advertisements</div>
+          </div>
+          <figure className="hero-portrait-card">
+            <div className="hero-portrait-halo" aria-hidden="true" />
+            <div className="hero-portrait-frame">
+              <Image
+                src="/images/maharaj-ji.webp"
+                alt={language === 'gu' ? 'શ્રી નીમ કરોલી બાબા મહારાજજી — વૈશ્વિક રામ નામ સંકલ્પ' : language === 'hi' ? 'श्री नीम करोली बाबा महाराज जी की पावन तस्वीर' : 'Authentic historical photograph of Neem Karoli Baba Maharaj Ji'}
+                width={453}
+                height={640}
+                priority
+                sizes="(max-width: 560px) 240px, (max-width: 900px) 300px, 360px"
+                className="hero-portrait-img"
+              />
+            </div>
+            <figcaption className="hero-portrait-caption">श्री नीम करोली बाबा महाराज जी</figcaption>
+          </figure>
         </div>
         <div className="hero-bottom-ornament"><span /><Flower2 size={17} /><span /></div>
       </section>
@@ -382,7 +412,24 @@ export default function RamJyotiApp() {
 
       <section className="global-section" id="global-ram-naam">
         <div className="global-inner">
-          <div className="global-heading"><span className="section-kicker">ONE NAME · MANY HEARTS</span><h2>{t.globalTitle}</h2><p>{t.globalText}</p></div>
+          <div className="global-banner">
+            <div className="global-heading">
+              <span className="section-kicker">ONE NAME · MANY HEARTS · WORLDWIDE</span>
+              <h2>{t.globalTitle}</h2>
+              <p>{t.globalText}</p>
+            </div>
+            <figure className="global-visual-card">
+              <Image
+                src="/images/kainchi-dham-morning.webp"
+                alt={language === 'gu' ? 'કૈંચી ધામ આશ્રમ અને હનુમાન મંદિર' : language === 'hi' ? 'कैंची धाम आश्रम और हनुमान मंदिर का पावन दृश्य' : 'Kainchi Dham Ashram and Hanuman Temple in the hills'}
+                width={960}
+                height={720}
+                sizes="(max-width: 760px) 92vw, 340px"
+                className="global-visual-img"
+              />
+              <figcaption>{language === 'gu' ? 'કૈંચી ધામ · પ્રેમ, સેવા અને રામ નામ સ્મરણ' : language === 'hi' ? 'कैंची धाम · बाबाजी की प्रेरणा से वैश्विक राम नाम संकल्प' : 'Kainchi Dham · Global Ram Naam Sankalp'}</figcaption>
+            </figure>
+          </div>
           {globalStatus === 'ready' && globalTotals ? (
             <div className="global-stats-grid">
               <div className="global-stat"><Globe2 size={20} /><strong>{formatNumber(globalTotals.total_jaap, language)}</strong><span>{t.globalTotal}</span></div>
@@ -442,34 +489,8 @@ export default function RamJyotiApp() {
 
       <section className="values-section" id="about"><div className="section section-inner"><div className="section-heading"><span className="section-kicker">THE HEART OF THIS SEVA</span><h2>{t.aboutTitle}</h2><p className="about-description">{t.aboutText}</p></div><div className="values-grid"><article className="value-card"><span><Sun /></span><h3>{t.value1}</h3><p>{t.value1t}</p></article><article className="value-card"><span><Heart /></span><h3>{t.value2}</h3><p>{t.value2t}</p></article><article className="value-card"><span><Leaf /></span><h3>{t.value3}</h3><p>{t.value3t}</p></article></div></div></section>
 
-      <section className="section future-section" id="maharaj">
-        <div className="section-heading"><span className="section-kicker">REMEMBER · LEARN · LIVE</span><h2>{t.navTeachings}</h2><p>Inspired by the values of love, service, remembrance and simplicity.</p></div>
-        <div className="maharaj-tribute">
-          <figure className="maharaj-portrait-card">
-            <div className="maharaj-portrait-frame">
-              <Image
-                src="/images/maharaj-ji.webp"
-                alt={language === 'gu' ? 'શ્રી નીમ કરોલી બાબા મહારાજજી' : language === 'hi' ? 'श्री नीम करोली बाबा महाराज जी' : 'Neem Karoli Baba Maharaj Ji'}
-                width={453}
-                height={640}
-                sizes="(max-width: 560px) 260px, 280px"
-                className="maharaj-portrait-image"
-              />
-            </div>
-            <figcaption className="devotional-caption">
-              <strong>श्री नीम करोली बाबा महाराज जी</strong>
-            </figcaption>
-          </figure>
-          <div className="maharaj-tribute-copy">
-            <span className="section-kicker">LOVE · SERVE · REMEMBER GOD</span>
-            <h3>श्री नीम करोली बाबा महाराज जी</h3>
-            <p>{t.aboutText}</p>
-            <p className="maharaj-motto">सबको प्यार करो · सबकी सेवा करो · राम नाम लो</p>
-            <a className="text-action" href="#maharaj-ji-library">{language === 'gu' ? 'ભક્તિ પ્રેરણા જુઓ ↗' : language === 'hi' ? 'भक्ति प्रेरणा देखें ↗' : 'Explore teachings ↗'}</a>
-          </div>
-        </div>
-        <div className="future-grid"><article className="future-card"><div className="future-icon"><BookOpen /></div><div><span className="section-kicker">MAHARAJ JI</span><h3>{t.navTeachings}</h3><p>{t.aboutText}</p><a className="text-action" href="#maharaj-ji-library">Explore teachings ↗</a></div></article><article className="future-card"><div className="future-icon"><Moon /></div><div><span className="section-kicker">DEVOTIONAL READING</span><h3>{t.library}</h3><p>{t.libraryText}</p><a className="text-action" href="#bhakti-library-expanded">Open library ↗</a></div></article><article className="future-card"><div className="future-icon"><Globe2 /></div><div><span className="section-kicker">TOGETHER IN REMEMBRANCE</span><h3>Global Ram Naam</h3><p>View the shared aggregate Jaap counter. Personal histories remain private.</p><a className="text-action" href="#global-ram-naam">View community total ↗</a></div></article></div>
-      </section>
+      <MaharajDarshan language={language} />
+      <HanumanBhakti language={language} />
 
       <PhaseFourSeva language={language} jaapState={state} />
       <PhaseFiveTools language={language} session={session} jaapState={state} />
@@ -481,7 +502,13 @@ export default function RamJyotiApp() {
       <section className="closing-section"><div className="closing-lamp"><Flame size={29} /></div><p className="closing-mantra">श्री राम जय राम जय जय राम</p><h2>May remembrance bring peace.</h2><p>प्रेम करो · सेवा करो · राम नाम लो</p><button className="button button-light" onClick={() => scrollTo('jaap')}>{t.start}<span>↑</span></button></section>
 
       {accountMessage && <div className="account-alert" role="status"><ShieldCheck size={15} />{accountMessage}<button onClick={() => setAccountMessage('')} aria-label="Dismiss">×</button></div>}
-      <footer className="site-footer"><a className="footer-brand" href="#home"><Flame size={18} /> MAHARAJ JI RAM JYOTI</a><p>{t.footer}</p><div className="footer-bottom"><span>© {new Date().getFullYear()} Maharaj Ji Ram Jyoti · {t.made}</span><span>राम राम 🙏</span></div></footer>
+      <footer className="site-footer">
+        <a className="footer-brand" href="#home" aria-label="Maharaj Ji Ram Jyoti — Dedicated to Neem Karoli Baba Maharaj Ji">
+          <BrandLogo variant="footer" showTagline={true} />
+        </a>
+        <p>{t.footer}</p>
+        <div className="footer-bottom"><span>© {new Date().getFullYear()} Maharaj Ji Ram Jyoti · {t.made}</span><span>राम राम 🙏</span></div>
+      </footer>
 
       {showComplete && <div className="modal-backdrop" role="presentation"><div className="completion-modal" role="dialog" aria-modal="true" aria-labelledby="complete-title"><button className="modal-close" onClick={() => setShowComplete(false)} aria-label={t.close}><X size={18} /></button><div className="completion-glow"><Flame size={54} /></div><span className="section-kicker">108 · MALA COMPLETED</span><h2 id="complete-title">{t.completeTitle}</h2><p>{t.completeText}</p><div className="completion-total"><span>{formatNumber(state.totalJyoti, language)}</span><small>{t.jyoti}</small></div><button className="button button-primary" onClick={() => setShowComplete(false)}>{t.continue}</button></div></div>}
       <div className="mobile-bottom-bar"><button onClick={() => scrollTo('jaap')}><Flame size={17} />{t.navJaap}</button><button onClick={() => scrollTo('history')}><History size={17} />{t.history}</button></div>
