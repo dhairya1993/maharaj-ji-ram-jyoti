@@ -19,7 +19,7 @@ self.addEventListener('fetch', (event) => {
     }).catch(async () => (await caches.match(request)) || (await caches.match(OFFLINE_URL))));
     return;
   }
-  if (url.pathname.startsWith('/_next/static/') || url.pathname === '/favicon.svg' || url.pathname === '/manifest.webmanifest') {
+  if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/images/') || url.pathname === '/favicon.svg' || url.pathname === '/manifest.webmanifest') {
     event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((response) => {
       if (response.ok) { const copy = response.clone(); caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)); }
       return response;

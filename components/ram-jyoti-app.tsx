@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen, CalendarDays, ChevronDown, Flame, Flower2, Globe2,
@@ -411,6 +412,22 @@ export default function RamJyotiApp() {
             {session && (!isOnline || pendingOfflineJaap > 0) && <div className="offline-jaap-status" role="status"><span className={isOnline ? 'online-dot' : 'offline-dot'} />{language === 'gu' ? `${pendingOfflineJaap} જાપ Sync માટે બાકી · ${isOnline ? 'Online' : 'Offline'}` : language === 'hi' ? `${pendingOfflineJaap} जाप सिंक के लिए बाकी · ${isOnline ? 'ऑनलाइन' : 'ऑफलाइन'}` : `${pendingOfflineJaap} Jaap pending sync · ${isOnline ? 'Online' : 'Offline'}`}</div>}
           </div>
           <aside className="jaap-aside">
+            <figure className="aside-card hanuman-card">
+              <div className="devotional-frame hanuman-frame">
+                <Image
+                  src="/images/hanuman-ji.webp"
+                  alt={language === 'gu' ? 'શ્રી હનુમાનજી — શાંત ભક્તિ અને રામ નામ સ્મરણ' : language === 'hi' ? 'श्री हनुमान जी — शांत भक्ति और राम नाम स्मरण' : 'Lord Hanuman Ji seated in peaceful devotion and Shri Ram Naam remembrance'}
+                  width={720}
+                  height={960}
+                  sizes="(max-width: 560px) 240px, (max-width: 800px) 260px, 280px"
+                  className="devotional-image"
+                />
+              </div>
+              <figcaption className="devotional-caption">
+                <strong>श्री हनुमते नमः</strong>
+                <span>{language === 'gu' ? 'શ્રી રામ નામ સ્મરણની ભક્તિમય પ્રેરણા' : language === 'hi' ? 'श्री राम नाम स्मरण की शांत प्रेरणा' : 'Peaceful devotion in remembrance of Shri Ram'}</span>
+              </figcaption>
+            </figure>
             <div className="aside-card diya-card"><div className="diya-scene"><div className="diya-halo"><span className="diya-flame" /></div><div className="diya-bowl" /><div className="diya-reflection" /></div><div className="aside-card-copy"><span className="section-kicker">ONE MALA · ONE LIGHT</span><h3>{t.jyoti}</h3><p>108 naam smaran ke baad ek digital jyoti.</p><div className="diya-count"><Flame size={16} />{formatNumber(state.totalJyoti, language)} <span>illuminated</span></div></div></div>
             <div className="aside-card practice-card"><div className="practice-icon"><Heart size={19} /></div><h3>{t.valuesTitle}</h3><p>{t.value1t}</p><p>{t.value2t}</p><p>{t.value3t}</p></div>
           </aside>
@@ -425,7 +442,34 @@ export default function RamJyotiApp() {
 
       <section className="values-section" id="about"><div className="section section-inner"><div className="section-heading"><span className="section-kicker">THE HEART OF THIS SEVA</span><h2>{t.aboutTitle}</h2><p className="about-description">{t.aboutText}</p></div><div className="values-grid"><article className="value-card"><span><Sun /></span><h3>{t.value1}</h3><p>{t.value1t}</p></article><article className="value-card"><span><Heart /></span><h3>{t.value2}</h3><p>{t.value2t}</p></article><article className="value-card"><span><Leaf /></span><h3>{t.value3}</h3><p>{t.value3t}</p></article></div></div></section>
 
-      <section className="section future-section" id="maharaj"><div className="section-heading"><span className="section-kicker">REMEMBER · LEARN · LIVE</span><h2>{t.navTeachings}</h2><p>Inspired by the values of love, service, remembrance and simplicity.</p></div><div className="future-grid"><article className="future-card"><div className="future-icon"><BookOpen /></div><div><span className="section-kicker">MAHARAJ JI</span><h3>{t.navTeachings}</h3><p>{t.aboutText}</p><a className="text-action" href="#maharaj-ji-library">Explore teachings ↗</a></div></article><article className="future-card"><div className="future-icon"><Moon /></div><div><span className="section-kicker">DEVOTIONAL READING</span><h3>{t.library}</h3><p>{t.libraryText}</p><a className="text-action" href="#bhakti-library-expanded">Open library ↗</a></div></article><article className="future-card"><div className="future-icon"><Globe2 /></div><div><span className="section-kicker">TOGETHER IN REMEMBRANCE</span><h3>Global Ram Naam</h3><p>View the shared aggregate Jaap counter. Personal histories remain private.</p><a className="text-action" href="#global-ram-naam">View community total ↗</a></div></article></div></section>
+      <section className="section future-section" id="maharaj">
+        <div className="section-heading"><span className="section-kicker">REMEMBER · LEARN · LIVE</span><h2>{t.navTeachings}</h2><p>Inspired by the values of love, service, remembrance and simplicity.</p></div>
+        <div className="maharaj-tribute">
+          <figure className="maharaj-portrait-card">
+            <div className="maharaj-portrait-frame">
+              <Image
+                src="/images/maharaj-ji.webp"
+                alt={language === 'gu' ? 'શ્રી નીમ કરોલી બાબા મહારાજજી' : language === 'hi' ? 'श्री नीम करोली बाबा महाराज जी' : 'Neem Karoli Baba Maharaj Ji'}
+                width={453}
+                height={640}
+                sizes="(max-width: 560px) 260px, 280px"
+                className="maharaj-portrait-image"
+              />
+            </div>
+            <figcaption className="devotional-caption">
+              <strong>श्री नीम करोली बाबा महाराज जी</strong>
+            </figcaption>
+          </figure>
+          <div className="maharaj-tribute-copy">
+            <span className="section-kicker">LOVE · SERVE · REMEMBER GOD</span>
+            <h3>श्री नीम करोली बाबा महाराज जी</h3>
+            <p>{t.aboutText}</p>
+            <p className="maharaj-motto">सबको प्यार करो · सबकी सेवा करो · राम नाम लो</p>
+            <a className="text-action" href="#maharaj-ji-library">{language === 'gu' ? 'ભક્તિ પ્રેરણા જુઓ ↗' : language === 'hi' ? 'भक्ति प्रेरणा देखें ↗' : 'Explore teachings ↗'}</a>
+          </div>
+        </div>
+        <div className="future-grid"><article className="future-card"><div className="future-icon"><BookOpen /></div><div><span className="section-kicker">MAHARAJ JI</span><h3>{t.navTeachings}</h3><p>{t.aboutText}</p><a className="text-action" href="#maharaj-ji-library">Explore teachings ↗</a></div></article><article className="future-card"><div className="future-icon"><Moon /></div><div><span className="section-kicker">DEVOTIONAL READING</span><h3>{t.library}</h3><p>{t.libraryText}</p><a className="text-action" href="#bhakti-library-expanded">Open library ↗</a></div></article><article className="future-card"><div className="future-icon"><Globe2 /></div><div><span className="section-kicker">TOGETHER IN REMEMBRANCE</span><h3>Global Ram Naam</h3><p>View the shared aggregate Jaap counter. Personal histories remain private.</p><a className="text-action" href="#global-ram-naam">View community total ↗</a></div></article></div>
+      </section>
 
       <PhaseFourSeva language={language} jaapState={state} />
       <PhaseFiveTools language={language} session={session} jaapState={state} />
