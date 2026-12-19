@@ -25,7 +25,7 @@ const text = {
 
 export default function PhaseFourSeva({ language, jaapState }: Props) {
   const t = text[language];
-  const todayKey = localDateKey();
+  const [todayKey, setTodayKey] = useState('');
   const [plan, setPlan] = useState<SankalpPlan | null>(null);
   const [target, setTarget] = useState(108);
   const [wallEntries, setWallEntries] = useState<WallEntry[]>([]);
@@ -35,6 +35,7 @@ export default function PhaseFourSeva({ language, jaapState }: Props) {
   const [copied, setCopied] = useState('');
 
   useEffect(() => {
+    setTodayKey(localDateKey());
     try {
       const savedPlan = localStorage.getItem(SANKALP_STORAGE_KEY);
       if (savedPlan) {
@@ -48,21 +49,31 @@ export default function PhaseFourSeva({ language, jaapState }: Props) {
       }
     } catch { /* Ignore malformed local devotional data safely. */ }
     setReady(true);
+    const onRestored = (event: Event) => {
+      const custom = event as CustomEvent<{ localSankalp?: SankalpPlan | null; localWall?: WallEntry[] }>;
+      if (custom.detail) {
+        setPlan(custom.detail.localSankalp ?? null);
+        setWallEntries(Array.isArray(custom.detail.localWall) ? custom.detail.localWall : []);
+      }
+    };
+    window.addEventListener('mrj-personal-data-restored', onRestored);
+    return () => window.removeEventListener('mrj-personal-data-restored', onRestored);
   }, []);
 
   useEffect(() => {
-    if (ready) localStorage.setItem(SANKALP_STORAGE_KEY, JSON.stringify(plan));
+    if (ready) { try { localStorage.setItem(SANKALP_STORAGE_KEY, JSON.stringify(plan)); } catch { /* Ignore quota errors. */ } }
   }, [plan, ready]);
   useEffect(() => {
-    if (ready) localStorage.setItem(WALL_STORAGE_KEY, JSON.stringify(wallEntries));
+    if (ready) { try { localStorage.setItem(WALL_STORAGE_KEY, JSON.stringify(wallEntries)); } catch { /* Ignore quota errors. */ } }
   }, [wallEntries, ready]);
 
-  const progress = useMemo(() => calculateSankalpProgress(plan, jaapState.dailyCounts, todayKey), [plan, jaapState.dailyCounts, todayKey]);
-  const sevaIndex = getDailySevaIndex(todayKey, t.serviceIdeas.length);
+  const progress = useMemo(() => (todayKey ? calculateSankalpProgress(plan, jaapState.dailyCounts, todayKey) : null), [plan, jaapState.dailyCounts, todayKey]);
+  const sevaIndex = todayKey ? getDailySevaIndex(todayKey, t.serviceIdeas.length) : 0;
   const todaySeva = t.serviceIdeas[sevaIndex];
 
   function beginSankalp() {
-    setPlan({ startDate: todayKey, dailyTarget: target, createdAt: new Date().toISOString(), baselineDailyCount: jaapState.dailyCounts[todayKey] || 0 });
+    const activeDay = todayKey || localDateKey();
+    setPlan({ startDate: activeDay, dailyTarget: target, createdAt: new Date().toISOString(), baselineDailyCount: jaapState.dailyCounts[activeDay] || 0 });
     setNotice('');
   }
 
@@ -95,7 +106,7 @@ export default function PhaseFourSeva({ language, jaapState }: Props) {
       <section className="section phase-four-section" id="sankalp">
         <div className="section-heading"><span className="section-kicker">A PERSONAL 40-DAY JOURNEY</span><h2>{t.sankalp}</h2><p>{t.sankalpIntro}</p></div>
         <div className="phase-four-card sankalp-card">
-          {plan ? <>
+          {plan && progress ? <>
             <div className="phase-card-top"><div className="phase-icon"><CalendarCheck /></div><span className="local-chip"><LockKeyhole size={12}/>{t.savedLocally}</span></div>
             <div className="sankalp-progress-head"><strong>{t.day} {Math.max(1, progress.elapsedDays)} {t.of} {SANKALP_DAYS}</strong><span>{progress.completedDays} / {SANKALP_DAYS} {t.completed}</span></div>
             <div className="phase-progress"><span style={{ width: `${progress.percent}%` }}/></div>
@@ -106,8 +117,8 @@ export default function PhaseFourSeva({ language, jaapState }: Props) {
           </> : <>
             <div className="phase-card-top"><div className="phase-icon"><CalendarCheck /></div><span className="local-chip"><LockKeyhole size={12}/>{t.savedLocally}</span></div>
             <p className="gentle-note">{t.noPlan}</p>
-            <label className="target-label">{t.chooseTarget}
-              <select value={target} onChange={(event) => setTarget(Number(event.target.value))}><option value={27}>27</option><option value={54}>54</option><option value={108}>108</option><option value={216}>216</option></select>
+            <label className="target-label" htmlFor="local-sankalp-target">{t.chooseTarget}
+              <select id="local-sankalp-target" name="localSankalpTarget" value={target} onChange={(event) => setTarget(Number(event.target.value))}><option value={27}>27</option><option value={54}>54</option><option value={108}>108</option><option value={216}>216</option></select>
             </label>
             <button className="button button-primary phase-action" onClick={beginSankalp}>{t.start}</button>
           </>}
@@ -118,7 +129,7 @@ export default function PhaseFourSeva({ language, jaapState }: Props) {
         <div className="section-heading"><span className="section-kicker">A QUIET PLACE FOR NAAM</span><h2>{t.wall}</h2><p>{t.wallIntro}</p></div>
         <div className="wall-card">
           <form className="wall-form" onSubmit={(event) => { event.preventDefault(); addWallEntry(); }}>
-            <input value={wallDraft} onChange={(event) => setWallDraft(event.target.value)} maxLength={80} aria-label={t.wall} placeholder={t.placeholder}/>
+            <input id="local-wall-entry" name="localWallEntry" value={wallDraft} onChange={(event) => setWallDraft(event.target.value)} maxLength={80} aria-label={t.wall} placeholder={t.placeholder}/>
             <button className="button button-primary" type="submit"><Sparkles size={15}/>{t.add}</button>
           </form>
           <p className="privacy-note"><LockKeyhole size={14}/>{t.private}</p>

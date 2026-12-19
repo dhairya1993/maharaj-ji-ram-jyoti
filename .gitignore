@@ -8,3 +8,10 @@ out
 coverage
 *.tsbuildinfo
 supabase/.temp/
+
+.vercel
+.env.*.local
+.env.production
+.env.staging
+!.env.example
+!.env.*.example

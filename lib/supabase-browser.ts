@@ -1,5 +1,6 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 import type { JaapState } from '@/lib/types';
+import { isSoftLaunchMode, isValidSupabaseOrigin } from './soft-launch.js';
 
 export type RamJyotiSession = Session;
 
@@ -128,21 +129,27 @@ export type CloudJaapStats = {
 };
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, '') ?? '';
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? '';
+const supabaseAnonKey = (
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
+  ''
+).trim();
 let browserClient: SupabaseClient<Database> | null = null;
 
 function isValidSupabaseUrl(value: string) {
-  if (!value) return false;
-  try {
-    const parsed = new URL(value);
-    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password;
-  } catch {
-    return false;
-  }
+  return isValidSupabaseOrigin(value);
 }
 
+export { isSoftLaunchMode };
+
 export function isSupabaseConfigured() {
+  if (isSoftLaunchMode()) return false;
   return Boolean(isValidSupabaseUrl(supabaseUrl) && supabaseAnonKey);
+}
+
+export function isGoogleOAuthEnabled() {
+  if (isSoftLaunchMode()) return false;
+  return process.env.NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH === 'true';
 }
 
 export function getSupabaseBrowserClient() {
@@ -178,6 +185,9 @@ export async function signUpWithEmail(email: string, password: string) {
 }
 
 export async function beginGoogleSignIn() {
+  if (!isGoogleOAuthEnabled()) {
+    throw new Error('Google sign-in is disabled until Google OAuth is enabled in Supabase.');
+  }
   const client = getSupabaseBrowserClient();
   if (!client) throw new Error('Supabase is not configured. Add the project URL and anon key to .env.local.');
   const { error } = await client.auth.signInWithOAuth({
@@ -185,6 +195,41 @@ export async function beginGoogleSignIn() {
     options: { redirectTo: `${window.location.origin}${window.location.pathname}` },
   });
   if (error) throw error;
+}
+
+export async function requestPasswordReset(email: string) {
+  const client = getSupabaseBrowserClient();
+  if (!client) throw new Error('Supabase is not configured. Add the project URL and anon key to .env.local.');
+  const { error } = await client.auth.resetPasswordForEmail(email, {
+    redirectTo: `${window.location.origin}${window.location.pathname}`,
+  });
+  if (error) throw error;
+}
+
+export async function updateAccountPassword(password: string) {
+  const client = getSupabaseBrowserClient();
+  if (!client) throw new Error('Supabase is not configured. Add the project URL and anon key to .env.local.');
+  const { data: sessionData, error: sessionError } = await client.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (!sessionData.session) {
+    throw new Error('Your password recovery session has expired or is invalid. Please request a new reset link.');
+  }
+  const { data, error } = await client.auth.updateUser({ password });
+  if (error) throw error;
+  return data.user;
+}
+
+export function subscribeToAuthEvents(
+  listener: (event: string, session: RamJyotiSession | null) => void,
+) {
+  const client = getSupabaseBrowserClient();
+  if (!client) return () => undefined;
+  const { data } = client.auth.onAuthStateChange((event, nextSession) => {
+    listener(event, nextSession);
+  });
+  return () => {
+    data.subscription.unsubscribe();
+  };
 }
 
 export async function consumeOAuthCallbackAsync(): Promise<RamJyotiSession | null> {

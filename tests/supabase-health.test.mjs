@@ -21,7 +21,7 @@ test('health check reports not_configured when Supabase env vars are absent', as
 });
 
 test('health check rejects malformed Supabase URL without leaking credentials', async () => {
-  const status = await checkSupabaseHealth({ url: 'https://user:pass@bad.supabase.co', anonKey: 'test-key' });
+  const status = await checkSupabaseHealth({ url: 'https://user:pass@bad.supabase.co', anonKey: 'test-key', softLaunch: 'false' });
   assert.equal(status.configured, false);
   assert.equal(status.schemaStatus, 'invalid_config');
 });
@@ -30,6 +30,7 @@ test('health check reports unreachable when network request fails', async () => 
   const status = await checkSupabaseHealth({
     url: 'https://example.supabase.co',
     anonKey: 'anon-key',
+    softLaunch: 'false',
     fetchImpl: async () => {
       throw new TypeError('fetch failed');
     },
@@ -47,6 +48,7 @@ test('health check reports auth_failed on invalid anon key', async () => {
   const status = await checkSupabaseHealth({
     url: 'https://example.supabase.co',
     anonKey: 'bad-key',
+    softLaunch: 'false',
     fetchImpl: async () => jsonResponse(401, { message: 'Invalid API key' }),
   });
   assert.deepEqual(status, {
@@ -62,6 +64,7 @@ test('health check reports migration_pending when tables or RPCs return 404', as
   const status = await checkSupabaseHealth({
     url: 'https://example.supabase.co',
     anonKey: 'anon-key',
+    softLaunch: 'false',
     fetchImpl: async (input) => {
       const url = String(input);
       if (url.endsWith('/auth/v1/settings')) return jsonResponse(200, { external: {} });
@@ -82,6 +85,7 @@ test('health check reports ready only when auth and migrations 0001-0005 objects
   const status = await checkSupabaseHealth({
     url: 'https://example.supabase.co',
     anonKey: 'anon-key',
+    softLaunch: 'false',
     fetchImpl: async (input) => {
       const url = String(input);
       if (url.endsWith('/auth/v1/settings')) return jsonResponse(200, { external: {} });

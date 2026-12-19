@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { getPublicSiteUrl } from '../lib/site-url.js';
+import { buildWebSiteJsonLd, serializeJsonLd } from '../lib/seo.js';
+import { isNetworkFailureError, toSafeUserError } from '../lib/error-safety.js';
+import { buildReportOnlyCsp } from '../lib/csp.js';
 
 const layout = await readFile(new URL('../app/layout.tsx', import.meta.url), 'utf8');
 const nextConfig = await readFile(new URL('../next.config.ts', import.meta.url), 'utf8');
@@ -9,6 +12,9 @@ const robots = await readFile(new URL('../app/robots.ts', import.meta.url), 'utf
 const sitemap = await readFile(new URL('../app/sitemap.ts', import.meta.url), 'utf8');
 const health = await readFile(new URL('../app/api/health/route.ts', import.meta.url), 'utf8');
 const setup = await readFile(new URL('../docs/SUPABASE_SETUP.md', import.meta.url), 'utf8');
+const sw = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
+const manifest = await readFile(new URL('../public/manifest.webmanifest', import.meta.url), 'utf8');
+const offlinePage = await readFile(new URL('../app/offline/page.tsx', import.meta.url), 'utf8');
 
 test('canonical site URL accepts a clean HTTP(S) origin and normalizes paths', () => {
   assert.equal(getPublicSiteUrl('https://example.org/path/'), 'https://example.org');
@@ -43,9 +49,81 @@ test('production HSTS is conditional and defensive headers are present', () => {
   assert.match(nextConfig, /X-Content-Type-Options/);
   assert.match(nextConfig, /X-Frame-Options/);
   assert.match(nextConfig, /Referrer-Policy/);
+  assert.match(nextConfig, /Content-Security-Policy-Report-Only/);
+});
+
+test('Report-Only CSP scopes connect-src to validated Supabase origin without unsafe-eval or wildcards', () => {
+  const cspWithSupabase = buildReportOnlyCsp('https://tbxnnhmkwtohcxlwhzza.supabase.co/', 'false');
+  assert.match(cspWithSupabase, /connect-src 'self' https:\/\/tbxnnhmkwtohcxlwhzza\.supabase\.co;/);
+  assert.match(cspWithSupabase, /script-src 'self' 'unsafe-inline'/);
+  assert.doesNotMatch(cspWithSupabase, /unsafe-eval|\*/);
+
+  const cspWithoutSupabase = buildReportOnlyCsp('', 'false');
+  assert.match(cspWithoutSupabase, /connect-src 'self';/);
+  assert.match(cspWithoutSupabase, /frame-ancestors 'none'/);
 });
 
 test('Supabase setup guide documents offline queue and release checks accurately', () => {
   assert.match(setup, /Offline Jaap queue-and-sync is implemented/);
   assert.match(setup, /Phase 10 — site metadata and operational checks/);
+});
+
+test('Open Graph, Twitter, canonical conditional wiring, and safe JSON-LD WebSite schema are valid', () => {
+  assert.match(layout, /alternates:\s*\{\s*canonical:\s*'\/'\s*\}/);
+  assert.match(layout, /twitter:\s*\{/);
+  assert.match(layout, /\$\{publicSiteUrl\}\/images\/maharaj-ji\.webp/);
+  assert.doesNotMatch(layout, /dangerouslySetInnerHTML/);
+  assert.match(robots, /disallow:\s*\['\/api\/',\s*'\/offline'\]/);
+
+  const schemaWithoutDomain = buildWebSiteJsonLd(null);
+  assert.equal(schemaWithoutDomain['@type'], 'WebSite');
+  assert.equal('url' in schemaWithoutDomain, false);
+
+  const schemaWithDomain = buildWebSiteJsonLd('https://example.org');
+  assert.equal(schemaWithDomain.url, 'https://example.org');
+  const escaped = serializeJsonLd({ '@type': 'WebSite', name: '</script><script>' });
+  assert.equal(escaped.includes('<'), false);
+  assert.deepEqual(JSON.parse(serializeJsonLd(schemaWithDomain)), schemaWithDomain);
+});
+
+test('service worker atomically precaches app shell and excludes API/auth responses', () => {
+  assert.match(sw, /maharaj-ji-ram-jyoti-shell-v5/);
+  assert.match(sw, /'\/'/);
+  assert.match(sw, /OFFLINE_URL/);
+  assert.match(sw, /\/images\/maharaj-ji-emblem\.webp/);
+  assert.match(sw, /url\.pathname\.startsWith\('\/api\/'\)/);
+  assert.match(sw, /if\s*\(!response\.ok\)/);
+  assert.match(sw, /await self\.skipWaiting\(\)/);
+
+  const parsedManifest = JSON.parse(manifest);
+  assert.equal(parsedManifest.start_url, '/');
+  assert.equal(parsedManifest.icons.length >= 3, true);
+  assert.match(offlinePage, /आप अभी ऑफलाइन हैं/);
+  assert.match(offlinePage, /You are offline/);
+  assert.match(offlinePage, /તમે હાલ ઑફલાઇન છો/);
+});
+
+test('error recovery boundaries and safe error mapping omit stack traces and SQL details', async () => {
+  const appError = await readFile(new URL('../app/error.tsx', import.meta.url), 'utf8');
+  const globalError = await readFile(new URL('../app/global-error.tsx', import.meta.url), 'utf8');
+  const notFound = await readFile(new URL('../app/not-found.tsx', import.meta.url), 'utf8');
+
+  assert.match(appError, /^'use client';/);
+  assert.match(appError, /useRouter/);
+  assert.doesNotMatch(appError, /error\.stack|error\.message/);
+
+  assert.match(globalError, /^'use client';/);
+  assert.match(globalError, /<html lang="hi">/);
+  assert.doesNotMatch(globalError, /error\.stack|error\.message/);
+
+  assert.match(notFound, /404/);
+  assert.match(notFound, /href="\/"/);
+
+  assert.equal(isNetworkFailureError(new TypeError('Failed to fetch'), true), true);
+  assert.equal(isNetworkFailureError({ message: 'TypeError: Failed to fetch' }, true), true);
+  assert.equal(
+    toSafeUserError(new Error('insert or update on table "jaap_stats" violates foreign key constraint'), 'Safe fallback'),
+    'Safe fallback',
+  );
+  assert.equal(toSafeUserError(new Error('Invalid login credentials'), 'Safe fallback'), 'Invalid login credentials');
 });
