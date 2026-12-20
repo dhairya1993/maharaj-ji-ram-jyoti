@@ -1,19 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { KeyRound, LogOut, Mail, ShieldCheck, UserRound, X } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, LogOut, Mail, ShieldCheck, UserRound, X } from 'lucide-react';
 import {
   beginGoogleSignIn, isGoogleOAuthEnabled, isSoftLaunchMode, isSupabaseConfigured, requestPasswordReset, signInWithEmail, signOut, signUpWithEmail, updateAccountPassword,
   type RamJyotiSession,
 } from '@/lib/supabase-browser';
-import { validateRecoveryPassword } from '@/lib/auth-recovery.js';
+import { validateAuthCredentials, validateRecoveryPassword } from '@/lib/auth-recovery.js';
 import { toSafeUserError } from '@/lib/error-safety.js';
 
 type RecoveryState = 'none' | 'ready' | 'invalid';
 
 type Props = {
   session: RamJyotiSession | null;
+  guestCloudActive?: boolean;
+  onBeforeAuthSwitch?: () => Promise<void> | void;
   onAuthenticated: (session: RamJyotiSession) => Promise<void> | void;
   onSignedOut: () => void;
   language: 'en' | 'hi' | 'gu';
@@ -25,6 +27,9 @@ type Props = {
 const labels = {
   en: {
     account: 'Account', signIn: 'Sign in', create: 'Create account', email: 'Email address', password: 'Password',
+    emailPlaceholder: 'you@example.com', passwordPlaceholder: 'At least 8 characters',
+    emailRequired: 'Please enter your email address.', emailInvalid: 'Please enter a valid email address.',
+    showPassword: 'Show', hidePassword: 'Hide',
     google: 'Continue with Google', submitIn: 'Sign in', submitUp: 'Create account',
     switchIn: 'Already have an account? Sign in', switchUp: 'New here? Create an account',
     forgotLink: 'Forgot password?', forgotTitle: 'Reset password',
@@ -48,9 +53,13 @@ const labels = {
     confirm: 'Check your email for the confirmation link, then return here to sign in.',
     error: 'Please check your details and try again.', working: 'Please wait…',
     signed: 'Your Jaap history is linked to this account.',
+    guestCloudNotice: 'Temporary guest cloud session is active for this browser. Guest data may not be recoverable if browser data or session storage is cleared. Create an account or sign in to preserve progress across devices.',
   },
   hi: {
     account: 'खाता', signIn: 'लॉग इन', create: 'खाता बनाएँ', email: 'ईमेल पता', password: 'पासवर्ड',
+    emailPlaceholder: 'naam@example.com', passwordPlaceholder: 'कम से कम 8 अक्षर',
+    emailRequired: 'कृपया अपना ईमेल पता दर्ज करें।', emailInvalid: 'कृपया एक मान्य ईमेल पता दर्ज करें।',
+    showPassword: 'दिखाएँ', hidePassword: 'छिपाएँ',
     google: 'Google से जारी रखें', submitIn: 'लॉग इन', submitUp: 'खाता बनाएँ',
     switchIn: 'पहले से खाता है? लॉग इन करें', switchUp: 'नए हैं? खाता बनाएँ',
     forgotLink: 'पासवर्ड भूल गए?', forgotTitle: 'पासवर्ड रीसेट करें',
@@ -74,9 +83,13 @@ const labels = {
     confirm: 'पुष्टि लिंक के लिए अपना ईमेल देखें, फिर यहाँ लॉग इन करें।',
     error: 'कृपया जानकारी जाँचकर फिर प्रयास करें।', working: 'कृपया प्रतीक्षा करें…',
     signed: 'आपका जाप इतिहास इस खाते से जुड़ा है।',
+    guestCloudNotice: 'इस ब्राउज़र के लिए अस्थायी अतिथि क्लाउड सत्र सक्रिय है। ब्राउज़र डेटा या सत्र हटने पर अतिथि डेटा पुनर्प्राप्त नहीं हो सकेगा। सभी डिवाइस पर सुरक्षित रखने के लिए खाता बनाएँ या लॉग इन करें।',
   },
   gu: {
     account: 'એકાઉન્ટ', signIn: 'લૉગિન', create: 'એકાઉન્ટ બનાવો', email: 'ઈમેલ સરનામું', password: 'પાસવર્ડ',
+    emailPlaceholder: 'naam@example.com', passwordPlaceholder: 'ઓછામાં ઓછા 8 અક્ષરો',
+    emailRequired: 'કૃપા કરીને તમારું ઈમેલ સરનામું લખો.', emailInvalid: 'કૃપા કરીને માન્ય ઈમેલ સરનામું લખો.',
+    showPassword: 'બતાવો', hidePassword: 'છુપાવો',
     google: 'Google દ્વારા આગળ વધો', submitIn: 'લૉગિન કરો', submitUp: 'એકાઉન્ટ બનાવો',
     switchIn: 'પહેલેથી એકાઉન્ટ છે? લૉગિન કરો', switchUp: 'નવા છો? એકાઉન્ટ બનાવો',
     forgotLink: 'પાસવર્ડ ભૂલી ગયા છો?', forgotTitle: 'પાસવર્ડ રીસેટ કરો',
@@ -100,11 +113,90 @@ const labels = {
     confirm: 'કન્ફર્મેશન લિંક માટે ઈમેલ તપાસો, પછી અહીં લૉગિન કરો.',
     error: 'માહિતી તપાસીને ફરી પ્રયાસ કરો.', working: 'કૃપા કરીને રાહ જુઓ…',
     signed: 'તમારો જાપ ઇતિહાસ આ એકાઉન્ટ સાથે જોડાયેલો છે.',
+    guestCloudNotice: 'આ બ્રાઉઝર માટે હંગામી ગેસ્ટ ક્લાઉડ સેશન સક્રિય છે. બ્રાઉઝર ડેટા અથવા સેશન ભૂંસાય તો ગેસ્ટ ડેટા પાછો મેળવી શકાશે નહીં. બધા ડિવાઇસ પર સુરક્ષિત રાખવા એકાઉન્ટ બનાવો અથવા લૉગિન કરો.',
   },
 };
 
+type PasswordFieldProps = {
+  id: string;
+  name: string;
+  label: string;
+  value: string;
+  autoComplete: string;
+  placeholder: string;
+  visible: boolean;
+  showLabel: string;
+  hideLabel: string;
+  invalid?: boolean;
+  describedBy?: string;
+  onChange: (value: string) => void;
+  onToggle: () => void;
+};
+
+function PasswordField({
+  id,
+  name,
+  label,
+  value,
+  autoComplete,
+  placeholder,
+  visible,
+  showLabel,
+  hideLabel,
+  invalid = false,
+  describedBy,
+  onChange,
+  onToggle,
+}: PasswordFieldProps) {
+  const toggleLabel = `${visible ? hideLabel : showLabel} ${label}`;
+  return (
+    <div className="auth-field">
+      <label htmlFor={id}>
+        <span>{label}</span>
+      </label>
+      <div className="auth-password-wrap">
+        <input
+          id={id}
+          name={name}
+          type={visible ? 'text' : 'password'}
+          autoComplete={autoComplete}
+          minLength={8}
+          required
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? describedBy : undefined}
+        />
+        <button
+          type="button"
+          className="auth-password-toggle"
+          onClick={onToggle}
+          aria-label={toggleLabel}
+          aria-pressed={visible}
+        >
+          {visible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function focusModalControl(dialog: HTMLElement | null, preferredId?: string) {
+  if (!dialog) return;
+  const preferred = preferredId ? dialog.querySelector<HTMLElement>(`#${preferredId}:not(:disabled)`) : null;
+  const fallback =
+    preferred ??
+    dialog.querySelector<HTMLElement>('input:not(:disabled)') ??
+    dialog.querySelector<HTMLElement>('button.auth-submit:not(:disabled)') ??
+    dialog.querySelector<HTMLElement>('button.auth-close:not(:disabled)');
+  fallback?.focus();
+}
+
 export default function AccountControl({
   session,
+  guestCloudActive = false,
+  onBeforeAuthSwitch,
   onAuthenticated,
   onSignedOut,
   language,
@@ -119,9 +211,21 @@ export default function AccountControl({
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
+  const [invalidFields, setInvalidFields] = useState<{
+    email?: boolean;
+    password?: boolean;
+    newPassword?: boolean;
+    confirmPassword?: boolean;
+  }>({});
+
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useRef<HTMLElement | null>(null);
 
   const softLaunch = isSoftLaunchMode();
   const googleOAuthEnabled = isGoogleOAuthEnabled();
@@ -133,74 +237,169 @@ export default function AccountControl({
   const triggerAriaLabel = session ? `${t.account}: ${emailHandle}` : t.account;
   const visibleMessage = message || (isRecoveryInvalid ? (recoveryError || t.recoveryInvalid) : '');
   const isErrorBanner = error || (isRecoveryInvalid && !message);
+  const errorMessageId = isErrorBanner && visibleMessage ? 'auth-error-message' : undefined;
+
+  function resetSensitiveFields() {
+    setPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+    setShowNewPassword(false);
+    setShowConfirmPassword(false);
+  }
 
   function closeModal() {
     setOpen(false);
-    setNewPassword('');
-    setConfirmPassword('');
+    resetSensitiveFields();
+    setInvalidFields({});
     if (recoveryState !== 'none') onClearRecovery?.();
+    requestAnimationFrame(() => triggerRef.current?.focus());
   }
+
+  function switchAuthMode(nextMode: 'in' | 'up' | 'forgot') {
+    if (recoveryState !== 'none') {
+      // Preserve modal visibility when transitioning out of invalid recovery auto-open state.
+      setOpen(true);
+      onClearRecovery?.();
+    }
+    setMode(nextMode);
+    setPassword('');
+    setShowPassword(false);
+    setMessage('');
+    setError(false);
+    setInvalidFields({});
+    requestAnimationFrame(() => {
+      focusModalControl(dialogRef.current, 'auth-email');
+    });
+  }
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const preferredId = isRecoveryReady ? 'auth-new-password' : 'auth-email';
+    const focusTimer = requestAnimationFrame(() => {
+      focusModalControl(dialogRef.current, preferredId);
+    });
+    return () => cancelAnimationFrame(focusTimer);
+  }, [isOpen, isRecoveryReady]);
 
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
         setOpen(false);
-        setNewPassword('');
-        setConfirmPassword('');
+        resetSensitiveFields();
+        setInvalidFields({});
         if (recoveryState !== 'none') onClearRecovery?.();
+        requestAnimationFrame(() => triggerRef.current?.focus());
+        return;
+      }
+      if (event.key === 'Tab' && dialogRef.current) {
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [isOpen, recoveryState, onClearRecovery]);
 
   async function submit() {
-    setBusy(true); setMessage(''); setError(false);
+    if (busy) return;
+    const check = validateAuthCredentials({ email, password, mode: activeMode });
+    if (!check.valid) {
+      setError(true);
+      setInvalidFields(
+        check.reason === 'password_too_short' ? { password: true } : { email: true },
+      );
+      setMessage(
+        check.reason === 'email_required'
+          ? t.emailRequired
+          : check.reason === 'email_invalid'
+            ? t.emailInvalid
+            : t.recoveryTooShort,
+      );
+      return;
+    }
+    setBusy(true); setMessage(''); setError(false); setInvalidFields({});
     try {
       if (activeMode === 'forgot') {
         await requestPasswordReset(email.trim());
         setMessage(t.forgotSent);
-        if (recoveryState !== 'none') onClearRecovery?.();
+        if (recoveryState !== 'none') {
+          setOpen(true);
+          onClearRecovery?.();
+        }
       } else if (activeMode === 'in') {
+        await onBeforeAuthSwitch?.();
         const next = await signInWithEmail(email.trim(), password);
         await onAuthenticated(next);
+        resetSensitiveFields();
         setOpen(false);
+        requestAnimationFrame(() => triggerRef.current?.focus());
       } else {
+        await onBeforeAuthSwitch?.();
         const result = await signUpWithEmail(email.trim(), password);
         if (result.session) {
           await onAuthenticated(result.session);
+          resetSensitiveFields();
           setOpen(false);
-        } else setMessage(t.confirm);
+          requestAnimationFrame(() => triggerRef.current?.focus());
+        } else {
+          resetSensitiveFields();
+          setMessage(t.confirm);
+        }
       }
     } catch (e) {
       setError(true);
+      setInvalidFields({ email: true, password: activeMode !== 'forgot' });
       setMessage(toSafeUserError(e, t.error));
     } finally { setBusy(false); }
   }
 
   async function submitRecoveryPassword() {
+    if (busy) return;
     const check = validateRecoveryPassword(newPassword, confirmPassword);
     if (!check.valid) {
       setError(true);
+      setInvalidFields(
+        check.reason === 'mismatch'
+          ? { newPassword: true, confirmPassword: true }
+          : { newPassword: true },
+      );
       setMessage(check.reason === 'mismatch' ? t.recoveryMismatch : t.recoveryTooShort);
       return;
     }
-    setBusy(true); setMessage(''); setError(false);
+    setBusy(true); setMessage(''); setError(false); setInvalidFields({});
     try {
       await updateAccountPassword(newPassword);
-      setNewPassword('');
-      setConfirmPassword('');
+      resetSensitiveFields();
       onClearRecovery?.();
       setOpen(true);
       setMessage(t.recoveryDone);
     } catch (e) {
       setError(true);
+      setInvalidFields({ newPassword: true, confirmPassword: true });
       setMessage(toSafeUserError(e, t.recoveryInvalid));
     } finally { setBusy(false); }
   }
 
   async function logout() {
+    if (busy) return;
     setBusy(true); setMessage(''); setError(false);
     try {
       await signOut();
@@ -213,87 +412,146 @@ export default function AccountControl({
 
   return <>
     <button
+      ref={triggerRef}
       type="button"
       className={`account-trigger ${session ? 'is-signed-in' : ''}`}
       aria-label={triggerAriaLabel}
-      onClick={() => { setOpen(true); setMessage(''); setError(false); }}
+      onClick={() => { setOpen(true); setMessage(''); setError(false); setInvalidFields({}); }}
     >
       <UserRound size={15} aria-hidden="true" /> <span>{emailHandle}</span>
     </button>
     {isOpen && typeof document !== 'undefined' && createPortal(<div className="auth-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }}>
-      <section className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title">
-        <button type="button" className="auth-close" onClick={closeModal} aria-label={t.close}><X size={18} /></button>
-        <div className="auth-symbol">{isRecoveryReady || activeMode === 'forgot' ? <KeyRound size={24} /> : <ShieldCheck size={25} />}</div>
+      <section ref={dialogRef} className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+        <button type="button" className="auth-close" onClick={closeModal} aria-label={t.close}><X size={18} aria-hidden="true" /></button>
+        <div className="auth-symbol" aria-hidden="true">{isRecoveryReady || activeMode === 'forgot' ? <KeyRound size={24} /> : <ShieldCheck size={25} />}</div>
         <span className="section-kicker">MAHARAJ JI RAM JYOTI</span>
         <h2 id="auth-title">
           {isRecoveryReady ? t.recoveryTitle : session ? t.account : activeMode === 'forgot' ? t.forgotTitle : activeMode === 'in' ? t.signIn : t.create}
         </h2>
         {isRecoveryReady && session ? <>
           <p className="auth-description">{t.recoveryDesc}</p>
-          <div className="auth-user"><UserRound size={17} /><span>{session.user.email}</span></div>
-          <label className="auth-field" htmlFor="auth-new-password">
-            <span>{t.newPassword}</span>
-            <input id="auth-new-password" name="new-password" type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="At least 8 characters" />
-          </label>
-          <label className="auth-field" htmlFor="auth-confirm-password">
-            <span>{t.confirmPassword}</span>
-            <input id="auth-confirm-password" name="confirm-password" type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="At least 8 characters" />
-          </label>
-          <button
-            type="button"
-            className="button button-primary auth-submit"
-            onClick={submitRecoveryPassword}
-            disabled={busy || newPassword.length < 8 || confirmPassword.length < 8}
-          >
-            <KeyRound size={15} />{busy ? t.working : t.recoverySubmit}
-          </button>
+          <div className="auth-user"><UserRound size={17} aria-hidden="true" /><span>{session.user.email}</span></div>
+          <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void submitRecoveryPassword(); }} noValidate>
+            <PasswordField
+              id="auth-new-password"
+              name="new-password"
+              label={t.newPassword}
+              value={newPassword}
+              autoComplete="new-password"
+              placeholder={t.passwordPlaceholder}
+              visible={showNewPassword}
+              showLabel={t.showPassword}
+              hideLabel={t.hidePassword}
+              invalid={Boolean(invalidFields.newPassword)}
+              describedBy={errorMessageId}
+              onChange={(val) => {
+                setNewPassword(val);
+                if (invalidFields.newPassword) setInvalidFields((prev) => ({ ...prev, newPassword: false }));
+              }}
+              onToggle={() => setShowNewPassword((prev) => !prev)}
+            />
+            <PasswordField
+              id="auth-confirm-password"
+              name="confirm-password"
+              label={t.confirmPassword}
+              value={confirmPassword}
+              autoComplete="new-password"
+              placeholder={t.passwordPlaceholder}
+              visible={showConfirmPassword}
+              showLabel={t.showPassword}
+              hideLabel={t.hidePassword}
+              invalid={Boolean(invalidFields.confirmPassword)}
+              describedBy={errorMessageId}
+              onChange={(val) => {
+                setConfirmPassword(val);
+                if (invalidFields.confirmPassword) setInvalidFields((prev) => ({ ...prev, confirmPassword: false }));
+              }}
+              onToggle={() => setShowConfirmPassword((prev) => !prev)}
+            />
+            <button
+              type="submit"
+              className="button button-primary auth-submit"
+              disabled={busy}
+            >
+              <KeyRound size={15} aria-hidden="true" />{busy ? t.working : t.recoverySubmit}
+            </button>
+          </form>
         </> : session ? <>
           <p className="auth-description">{t.signed}</p>
-          <div className="auth-user"><UserRound size={17} /><span>{session.user.email}</span></div>
-          <button type="button" className="button button-primary auth-submit" disabled={busy} onClick={logout}><LogOut size={16} />{busy ? t.working : t.logout}</button>
+          <div className="auth-user"><UserRound size={17} aria-hidden="true" /><span>{session.user.email}</span></div>
+          <button type="button" className="button button-primary auth-submit" disabled={busy} onClick={logout}><LogOut size={16} aria-hidden="true" />{busy ? t.working : t.logout}</button>
         </> : <>
           <p className="auth-description">{activeMode === 'forgot' ? t.forgotDesc : t.note}</p>
-          {!isSupabaseConfigured() ? <div className="auth-setup"><ShieldCheck size={17} /><p>{softLaunch ? t.softLaunchSetup : t.setup}</p></div> : <>
+          {guestCloudActive && activeMode !== 'forgot' && (
+            <div className="auth-guest-cloud-note"><ShieldCheck size={16} aria-hidden="true" /><p>{t.guestCloudNotice}</p></div>
+          )}
+          {!isSupabaseConfigured() ? <div className="auth-setup"><ShieldCheck size={17} aria-hidden="true" /><p>{softLaunch ? t.softLaunchSetup : t.setup}</p></div> : <>
             {googleOAuthEnabled && activeMode !== 'forgot' && <>
-              <button type="button" className="button auth-google" onClick={async () => { try { setBusy(true); await beginGoogleSignIn(); } catch (e) { setBusy(false); setError(true); setMessage(toSafeUserError(e, t.error)); } }}><span className="google-g">G</span>{t.google}</button>
+              <button type="button" className="button auth-google" disabled={busy} onClick={async () => { if (busy) return; try { setBusy(true); await onBeforeAuthSwitch?.(); await beginGoogleSignIn(); } catch (e) { setBusy(false); setError(true); setMessage(toSafeUserError(e, t.error)); } }}><span className="google-g">G</span>{t.google}</button>
               <div className="auth-divider"><span />OR<span /></div>
             </>}
-            <label className="auth-field" htmlFor="auth-email">
-              <span>{t.email}</span>
-              <input id="auth-email" name="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-            </label>
-            {activeMode !== 'forgot' && (
-              <label className="auth-field" htmlFor="auth-password">
-                <span>{t.password}</span>
-                <input id="auth-password" name="password" type="password" autoComplete={activeMode === 'in' ? 'current-password' : 'new-password'} minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
-              </label>
-            )}
-            <button
-              type="button"
-              className="button button-primary auth-submit"
-              onClick={submit}
-              disabled={busy || !email.trim() || (activeMode !== 'forgot' && password.length < 8)}
-            >
-              <Mail size={15} />{busy ? t.working : activeMode === 'forgot' ? t.forgotSubmit : activeMode === 'in' ? t.submitIn : t.submitUp}
-            </button>
+            <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void submit(); }} noValidate>
+              <div className="auth-field">
+                <label htmlFor="auth-email">
+                  <span>{t.email}</span>
+                </label>
+                <input
+                  id="auth-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (invalidFields.email) setInvalidFields((prev) => ({ ...prev, email: false }));
+                  }}
+                  placeholder={t.emailPlaceholder}
+                  aria-invalid={invalidFields.email || undefined}
+                  aria-describedby={invalidFields.email ? errorMessageId : undefined}
+                />
+              </div>
+              {activeMode !== 'forgot' && (
+                <PasswordField
+                  id="auth-password"
+                  name="password"
+                  label={t.password}
+                  value={password}
+                  autoComplete={activeMode === 'in' ? 'current-password' : 'new-password'}
+                  placeholder={t.passwordPlaceholder}
+                  visible={showPassword}
+                  showLabel={t.showPassword}
+                  hideLabel={t.hidePassword}
+                  invalid={Boolean(invalidFields.password)}
+                  describedBy={errorMessageId}
+                  onChange={(val) => {
+                    setPassword(val);
+                    if (invalidFields.password) setInvalidFields((prev) => ({ ...prev, password: false }));
+                  }}
+                  onToggle={() => setShowPassword((prev) => !prev)}
+                />
+              )}
+              <button
+                type="submit"
+                className="button button-primary auth-submit"
+                disabled={busy}
+              >
+                <Mail size={15} aria-hidden="true" />{busy ? t.working : activeMode === 'forgot' ? t.forgotSubmit : activeMode === 'in' ? t.submitIn : t.submitUp}
+              </button>
+            </form>
             {activeMode === 'in' && (
-              <button type="button" className="auth-switch" onClick={() => { setMode('forgot'); setMessage(''); setError(false); }}>{t.forgotLink}</button>
+              <button type="button" className="auth-switch" onClick={() => switchAuthMode('forgot')}>{t.forgotLink}</button>
             )}
             <button
               type="button"
               className="auth-switch"
-              onClick={() => {
-                if (recoveryState !== 'none') onClearRecovery?.();
-                setMode(activeMode === 'in' ? 'up' : 'in');
-                setMessage('');
-                setError(false);
-              }}
+              onClick={() => switchAuthMode(activeMode === 'in' ? 'up' : 'in')}
             >
               {activeMode === 'forgot' ? t.backToSignIn : activeMode === 'in' ? t.switchUp : t.switchIn}
             </button>
           </>}
         </>}
-        {visibleMessage && <p className={`auth-message ${isErrorBanner ? 'is-error' : ''}`} role="status">{visibleMessage}</p>}
+        {visibleMessage && <p id="auth-error-message" className={`auth-message ${isErrorBanner ? 'is-error' : ''}`} role="status" aria-live="polite">{visibleMessage}</p>}
         <p className="auth-footnote">{session ? t.signedFooter : t.guest}</p>
       </section>
     </div>, document.body)}

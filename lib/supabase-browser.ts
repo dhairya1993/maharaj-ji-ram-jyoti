@@ -10,6 +10,8 @@ type JaapStatsRow = {
   total_mala: number;
   current_mala_count: number;
   total_jyoti: number;
+  sync_version?: number;
+  last_synced_at?: string | null;
   updated_at?: string;
 };
 
@@ -58,10 +60,31 @@ export type Database = {
         Returns: {
           duplicate?: boolean;
           mala_completed?: boolean;
+          malas_completed_count?: number;
           total_jaap: number;
           total_mala: number;
           current_mala_count: number;
           total_jyoti: number;
+          sync_version?: number;
+          last_synced_at?: string | null;
+        };
+      };
+      record_jaap_batch: {
+        Args: { p_batch_id: string; p_delta?: number; p_jaap_date?: string | null };
+        Returns: {
+          duplicate?: boolean;
+          mala_completed?: boolean;
+          malas_completed_count?: number;
+          total_jaap: number;
+          total_mala: number;
+          current_mala_count: number;
+          total_jyoti: number;
+          sync_version?: number;
+          last_synced_at?: string | null;
+          jaap_date?: string;
+          target_date_jaap?: number;
+          today_date?: string;
+          today_jaap?: number;
         };
       };
       import_guest_jaap_snapshot: {
@@ -73,6 +96,30 @@ export type Database = {
           total_mala: number;
           current_mala_count: number;
           total_jyoti: number;
+          sync_version?: number;
+          last_synced_at?: string | null;
+        };
+      };
+      transfer_guest_jaap_to_account: {
+        Args: {
+          p_migration_id: string;
+          p_source_user_id?: string | null;
+          p_snapshot?: JaapState | null;
+          p_strategy?: 'merge' | 'keep_account';
+          p_offline_batches?: Array<{ batchId: string; delta: number; jaapDate: string }> | null;
+        };
+        Returns: {
+          duplicate?: boolean;
+          strategy?: 'merge' | 'keep_account';
+          conflict_detected?: boolean;
+          imported_total_jaap?: number;
+          offline_batches_folded?: number;
+          total_jaap: number;
+          total_mala: number;
+          current_mala_count: number;
+          total_jyoti: number;
+          sync_version?: number;
+          last_synced_at?: string | null;
         };
       };
       reset_current_mala: {
@@ -82,6 +129,8 @@ export type Database = {
           total_mala: number;
           current_mala_count: number;
           total_jyoti: number;
+          sync_version?: number;
+          last_synced_at?: string | null;
         };
       };
       start_my_sankalp: {
@@ -125,8 +174,18 @@ export type CloudJaapStats = {
   total_mala: number;
   current_mala_count: number;
   total_jyoti: number;
+  sync_version: number;
+  last_synced_at: string | null;
   dailyCounts: Record<string, number>;
 };
+
+export function isAnonymousSession(session: RamJyotiSession | null | undefined): boolean {
+  return Boolean(session?.user && session.user.is_anonymous === true);
+}
+
+export function isRegisteredSession(session: RamJyotiSession | null | undefined): boolean {
+  return Boolean(session?.user && session.user.is_anonymous !== true);
+}
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, '') ?? '';
 const supabaseAnonKey = (
@@ -249,6 +308,15 @@ export async function getValidSession(): Promise<RamJyotiSession | null> {
   return data.session;
 }
 
+export async function signInAsGuestAnonymously(): Promise<RamJyotiSession> {
+  const client = getSupabaseBrowserClient();
+  if (!client) throw new Error('Supabase is not configured. Guest mode continues locally.');
+  const { data, error } = await client.auth.signInAnonymously();
+  if (error) throw error;
+  if (!data.session) throw new Error('Anonymous guest session could not be initialized.');
+  return data.session;
+}
+
 export async function signOut() {
   const client = getSupabaseBrowserClient();
   if (!client) return;
@@ -256,23 +324,68 @@ export async function signOut() {
   if (error) throw error;
 }
 
+function isMissingSchemaObjectError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = 'code' in error ? String(error.code ?? '') : '';
+  const message = 'message' in error ? String(error.message ?? '') : '';
+  return (
+    code === '42703' ||
+    code === '42883' ||
+    code === 'PGRST202' ||
+    /does not exist|could not find the function/i.test(message)
+  );
+}
+
 export async function loadCloudJaapStats(_session: RamJyotiSession): Promise<CloudJaapStats> {
   const client = getSupabaseBrowserClient();
   if (!client) throw new Error('Supabase is not configured.');
-  const [{ data: stats, error: statsError }, { data: dailyRows, error: dailyError }] = await Promise.all([
-    client.from('jaap_stats').select('total_jaap,total_mala,current_mala_count,total_jyoti').maybeSingle(),
-    client.from('daily_jaap_stats').select('jaap_date,jaap_count').order('jaap_date', { ascending: false }).limit(90),
+
+  const [statsQuery, dailyQuery] = await Promise.all([
+    client
+      .from('jaap_stats')
+      .select('total_jaap,total_mala,current_mala_count,total_jyoti,sync_version,last_synced_at,updated_at')
+      .maybeSingle(),
+    client
+      .from('daily_jaap_stats')
+      .select('jaap_date,jaap_count')
+      .order('jaap_date', { ascending: false })
+      .limit(90),
   ]);
+
+  let stats = statsQuery.data as JaapStatsRow | null;
+  let statsError = statsQuery.error;
+
+  if (statsError && isMissingSchemaObjectError(statsError)) {
+    const legacy = await client
+      .from('jaap_stats')
+      .select('total_jaap,total_mala,current_mala_count,total_jyoti,updated_at')
+      .maybeSingle();
+    stats = legacy.data as JaapStatsRow | null;
+    statsError = legacy.error;
+  }
+
   if (statsError) throw statsError;
-  if (dailyError) throw dailyError;
-  if (!stats) throw new Error('Your Jaap profile is not ready yet. Please sign out and sign in again.');
+  if (dailyQuery.error) throw dailyQuery.error;
+  if (!stats) {
+    return {
+      total_jaap: 0,
+      total_mala: 0,
+      current_mala_count: 0,
+      total_jyoti: 0,
+      sync_version: 0,
+      last_synced_at: null,
+      dailyCounts: {},
+    };
+  }
   const dailyCounts: Record<string, number> = {};
-  for (const row of dailyRows ?? []) dailyCounts[row.jaap_date] = Number(row.jaap_count) || 0;
+  for (const row of dailyQuery.data ?? []) dailyCounts[row.jaap_date] = Number(row.jaap_count) || 0;
   return {
     total_jaap: Number(stats.total_jaap) || 0,
     total_mala: Number(stats.total_mala) || 0,
     current_mala_count: Number(stats.current_mala_count) || 0,
     total_jyoti: Number(stats.total_jyoti) || 0,
+    sync_version: Number(stats.sync_version) || 0,
+    last_synced_at: stats.last_synced_at ?? stats.updated_at ?? null,
     dailyCounts,
   };
 }
@@ -282,7 +395,55 @@ export async function recordCloudJaap(_session: RamJyotiSession, requestId: stri
   if (!client) throw new Error('Supabase is not configured.');
   const { data, error } = await client.rpc('record_one_jaap', { p_request_id: requestId });
   if (error) throw error;
-  return data as { duplicate?: boolean; mala_completed?: boolean; total_jaap: number; total_mala: number; current_mala_count: number; total_jyoti: number };
+  return data as {
+    duplicate?: boolean;
+    mala_completed?: boolean;
+    malas_completed_count?: number;
+    total_jaap: number;
+    total_mala: number;
+    current_mala_count: number;
+    total_jyoti: number;
+    sync_version?: number;
+    last_synced_at?: string | null;
+    jaap_date?: string;
+    target_date_jaap?: number;
+    today_date?: string;
+    today_jaap?: number;
+  };
+}
+
+export async function recordCloudJaapBatch(
+  _session: RamJyotiSession,
+  { batchId, delta = 1, jaapDate = null }: { batchId: string; delta?: number; jaapDate?: string | null },
+) {
+  const client = getSupabaseBrowserClient();
+  if (!client) throw new Error('Supabase is not configured.');
+  const { data, error } = await client.rpc('record_jaap_batch', {
+    p_batch_id: batchId,
+    p_delta: delta,
+    p_jaap_date: jaapDate,
+  });
+  if (!error) {
+    return data as {
+      duplicate?: boolean;
+      mala_completed?: boolean;
+      malas_completed_count?: number;
+      total_jaap: number;
+      total_mala: number;
+      current_mala_count: number;
+      total_jyoti: number;
+      sync_version?: number;
+      last_synced_at?: string | null;
+      jaap_date?: string;
+      target_date_jaap?: number;
+      today_date?: string;
+      today_jaap?: number;
+    };
+  }
+  if (!isMissingSchemaObjectError(error) || delta !== 1) {
+    throw error;
+  }
+  return recordCloudJaap(_session, batchId);
 }
 
 export async function importGuestSnapshot(_session: RamJyotiSession, migrationId: string, snapshot: JaapState) {
@@ -296,10 +457,63 @@ export async function importGuestSnapshot(_session: RamJyotiSession, migrationId
   return data as { duplicate?: boolean; total_jaap: number; total_mala: number; current_mala_count: number; total_jyoti: number };
 }
 
+export async function transferGuestJaapToAccount(
+  _session: RamJyotiSession,
+  {
+    migrationId,
+    sourceUserId = null,
+    snapshot = null,
+    strategy = 'merge',
+    offlineBatches = [],
+  }: {
+    migrationId: string;
+    sourceUserId?: string | null;
+    snapshot?: JaapState | null;
+    strategy?: 'merge' | 'keep_account';
+    offlineBatches?: Array<{ batchId: string; delta: number; jaapDate: string }>;
+  },
+) {
+  const client = getSupabaseBrowserClient();
+  if (!client) throw new Error('Supabase is not configured.');
+  const { data, error } = await client.rpc('transfer_guest_jaap_to_account', {
+    p_migration_id: migrationId,
+    p_source_user_id: sourceUserId,
+    p_snapshot: snapshot,
+    p_strategy: strategy,
+    p_offline_batches: offlineBatches,
+  });
+  if (!error) {
+    return data as {
+      duplicate?: boolean;
+      strategy?: 'merge' | 'keep_account';
+      conflict_detected?: boolean;
+      imported_total_jaap?: number;
+      offline_batches_folded?: number;
+      total_jaap: number;
+      total_mala: number;
+      current_mala_count: number;
+      total_jyoti: number;
+      sync_version?: number;
+      last_synced_at?: string | null;
+    };
+  }
+  if (isMissingSchemaObjectError(error) && strategy === 'merge' && snapshot) {
+    return importGuestSnapshot(_session, migrationId, snapshot);
+  }
+  throw error;
+}
+
 export async function resetCloudCurrentMala(_session: RamJyotiSession) {
   const client = getSupabaseBrowserClient();
   if (!client) throw new Error('Supabase is not configured.');
   const { data, error } = await client.rpc('reset_current_mala');
   if (error) throw error;
-  return data as { total_jaap: number; total_mala: number; current_mala_count: number; total_jyoti: number };
+  return data as {
+    total_jaap: number;
+    total_mala: number;
+    current_mala_count: number;
+    total_jyoti: number;
+    sync_version?: number;
+    last_synced_at?: string | null;
+  };
 }

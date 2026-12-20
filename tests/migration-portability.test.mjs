@@ -29,7 +29,7 @@ test('final lexicographical migration defining import_guest_jaap_snapshot preser
   assert.equal(defining.length > 0, true);
   const last = defining[defining.length - 1];
 
-  assert.equal(last.file, '20261218201500_consolidate_guest_import_rpc.sql');
+  assert.equal(last.file, '20261219180000_dual_mode_cloud_jaap.sql');
   assert.match(last.sql, /from\s+jsonb_object_keys\(v_daily\)/i);
   assert.match(last.sql, /\^\[0-9\]\{4\}-\[0-9\]\{2\}-\[0-9\]\{2\}\$/);
   assert.match(last.sql, /security\s+definer/i);

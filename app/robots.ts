@@ -1,10 +1,9 @@
 import type { MetadataRoute } from 'next';
 import { getPublicSiteUrl } from '@/lib/site-url.js';
+import { buildRobotsConfig, isPreviewDeployment } from '@/lib/seo.js';
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = getPublicSiteUrl();
-  return {
-    rules: { userAgent: '*', allow: '/', disallow: ['/api/', '/offline'] },
-    ...(baseUrl ? { sitemap: `${baseUrl}/sitemap.xml` } : {}),
-  };
+  const isPreview = isPreviewDeployment();
+  const baseUrl = isPreview ? null : getPublicSiteUrl();
+  return buildRobotsConfig({ baseUrl, isPreview });
 }

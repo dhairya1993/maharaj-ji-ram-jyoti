@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { getPublicSiteUrl } from '../lib/site-url.js';
-import { buildWebSiteJsonLd, serializeJsonLd } from '../lib/seo.js';
+import { buildRobotsConfig, buildSitemapEntries, buildWebSiteJsonLd, isPreviewDeployment, serializeJsonLd } from '../lib/seo.js';
 import { isNetworkFailureError, toSafeUserError } from '../lib/error-safety.js';
 import { buildReportOnlyCsp } from '../lib/csp.js';
 
@@ -32,9 +32,34 @@ test('metadata only uses configured canonical origin and includes Open Graph sit
   assert.match(layout, /siteName: 'Maharaj Ji Ram Jyoti'/);
 });
 
-test('robots and sitemap are wired to the validated canonical origin', () => {
-  assert.match(robots, /sitemap: `\$\{baseUrl\}\/sitemap\.xml`/);
-  assert.match(sitemap, /if \(!baseUrl\) return \[\]/);
+test('robots and sitemap are wired to the validated canonical origin and exclude Preview indexing', () => {
+  assert.match(robots, /buildRobotsConfig/);
+  assert.match(robots, /isPreviewDeployment/);
+  assert.match(sitemap, /buildSitemapEntries/);
+  assert.match(sitemap, /isPreviewDeployment/);
+
+  assert.equal(isPreviewDeployment('preview'), true);
+  assert.equal(isPreviewDeployment('production'), false);
+  assert.equal(isPreviewDeployment(undefined), false);
+
+  const prodRobots = buildRobotsConfig({ baseUrl: 'https://maharaj-ji-ram-jyoti.vercel.app', isPreview: false });
+  assert.deepEqual(prodRobots, {
+    rules: { userAgent: '*', allow: '/', disallow: ['/api/', '/offline'] },
+    sitemap: 'https://maharaj-ji-ram-jyoti.vercel.app/sitemap.xml',
+  });
+
+  const previewRobots = buildRobotsConfig({ baseUrl: null, isPreview: true });
+  assert.deepEqual(previewRobots, {
+    rules: { userAgent: '*', disallow: '/' },
+  });
+
+  const prodSitemap = buildSitemapEntries({ baseUrl: 'https://maharaj-ji-ram-jyoti.vercel.app', isPreview: false });
+  assert.deepEqual(prodSitemap, [
+    { url: 'https://maharaj-ji-ram-jyoti.vercel.app', changeFrequency: 'weekly', priority: 1 },
+  ]);
+
+  assert.deepEqual(buildSitemapEntries({ baseUrl: 'https://maharaj-ji-ram-jyoti.vercel.app', isPreview: true }), []);
+  assert.deepEqual(buildSitemapEntries({ baseUrl: null, isPreview: false }), []);
 });
 
 test('health endpoint returns minimal non-sensitive status and disables caching', () => {
@@ -72,15 +97,21 @@ test('Open Graph, Twitter, canonical conditional wiring, and safe JSON-LD WebSit
   assert.match(layout, /alternates:\s*\{\s*canonical:\s*'\/'\s*\}/);
   assert.match(layout, /twitter:\s*\{/);
   assert.match(layout, /\$\{publicSiteUrl\}\/images\/maharaj-ji\.webp/);
+  assert.match(layout, /Dedicated to Neem Karoli Baba Maharaj Ji/);
+  assert.match(layout, /एक विश्व, एक संकल्प, एक नाम — श्री राम/);
+  assert.match(layout, /नीम करोली बाबा/);
+  assert.match(layout, /નીમ કરોલી બાબા/);
+  assert.match(layout, /previewDeployment\s*\?\s*\{\s*index:\s*false,\s*follow:\s*false,\s*nocache:\s*true\s*\}/);
+  assert.match(offlinePage, /robots:\s*\{\s*index:\s*false,\s*follow:\s*false\s*\}/);
   assert.doesNotMatch(layout, /dangerouslySetInnerHTML/);
-  assert.match(robots, /disallow:\s*\['\/api\/',\s*'\/offline'\]/);
 
   const schemaWithoutDomain = buildWebSiteJsonLd(null);
   assert.equal(schemaWithoutDomain['@type'], 'WebSite');
   assert.equal('url' in schemaWithoutDomain, false);
 
-  const schemaWithDomain = buildWebSiteJsonLd('https://example.org');
-  assert.equal(schemaWithDomain.url, 'https://example.org');
+  const schemaWithDomain = buildWebSiteJsonLd('https://maharaj-ji-ram-jyoti.vercel.app');
+  assert.equal(schemaWithDomain.url, 'https://maharaj-ji-ram-jyoti.vercel.app');
+  assert.deepEqual(schemaWithDomain.alternateName, ['महाराज जी राम ज्योति', 'મહારાજ જી રામ જ્યોતિ']);
   const escaped = serializeJsonLd({ '@type': 'WebSite', name: '</script><script>' });
   assert.equal(escaped.includes('<'), false);
   assert.deepEqual(JSON.parse(serializeJsonLd(schemaWithDomain)), schemaWithDomain);

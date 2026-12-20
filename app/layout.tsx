@@ -3,9 +3,10 @@ import type { ReactNode } from 'react';
 import './globals.css';
 import ServiceWorkerRegister from '@/components/service-worker-register';
 import { getPublicSiteUrl } from '@/lib/site-url.js';
-import { buildWebSiteJsonLd, serializeJsonLd } from '@/lib/seo.js';
+import { buildWebSiteJsonLd, isPreviewDeployment, serializeJsonLd } from '@/lib/seo.js';
 
-const publicSiteUrl = getPublicSiteUrl();
+const previewDeployment = isPreviewDeployment();
+const publicSiteUrl = previewDeployment ? null : getPublicSiteUrl();
 const websiteJsonLd = serializeJsonLd(buildWebSiteJsonLd(publicSiteUrl));
 
 export const viewport: Viewport = {
@@ -14,10 +15,24 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: publicSiteUrl ? new URL(publicSiteUrl) : undefined,
-  title: 'Maharaj Ji Ram Jyoti | Global Ram Naam Sankalp & Digital Seva',
-  description: 'एक विश्व, एक संकल्प, एक नाम — श्री राम। A peaceful, non-commercial Global Ram Naam Sankalp and digital seva dedicated to Neem Karoli Baba Maharaj Ji and Lord Hanuman Ji.',
+  title: 'Maharaj Ji Ram Jyoti | Dedicated to Neem Karoli Baba Maharaj Ji',
+  description: 'एक विश्व, एक संकल्प, एक नाम — श्री राम। Dedicated to Neem Karoli Baba Maharaj Ji — an independent Global Ram Naam Sankalp and digital seva in Hindi, English & Gujarati (રામ નામ સ્મરણ).',
   applicationName: 'Maharaj Ji Ram Jyoti',
-  keywords: ['Neem Karoli Baba', 'Maharaj Ji', 'Shri Ram', 'Ram Naam Jaap', 'Global Ram Naam Sankalp', 'Digital Seva', 'Hanuman Ji'],
+  keywords: [
+    'Neem Karoli Baba',
+    'Maharaj Ji',
+    'Maharaj Ji Ram Jyoti',
+    'Shri Ram',
+    'Ram Naam Jaap',
+    'Global Ram Naam Sankalp',
+    'Digital Seva',
+    'Hanuman Ji',
+    'नीम करोली बाबा',
+    'राम नाम जाप',
+    'महाराज जी राम ज्योति',
+    'નીમ કરોલી બાબા',
+    'રામ નામ જાપ',
+  ],
   manifest: '/manifest.webmanifest',
   ...(publicSiteUrl ? { alternates: { canonical: '/' } } : {}),
   icons: {
@@ -29,10 +44,12 @@ export const metadata: Metadata = {
     shortcut: '/favicon.png',
   },
   appleWebApp: { capable: true, title: 'Ram Jyoti', statusBarStyle: 'default' },
-  robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1, 'max-video-preview': -1 } },
+  robots: previewDeployment
+    ? { index: false, follow: false, nocache: true }
+    : { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1, 'max-video-preview': -1 } },
   openGraph: {
-    title: 'Maharaj Ji Ram Jyoti | Global Ram Naam Sankalp',
-    description: 'A peaceful, non-commercial Global Ram Naam Sankalp and digital seva dedicated to Neem Karoli Baba Maharaj Ji and Lord Hanuman Ji.',
+    title: 'Maharaj Ji Ram Jyoti | Dedicated to Neem Karoli Baba Maharaj Ji',
+    description: 'एक विश्व, एक संकल्प, एक नाम — श्री राम। Dedicated to Neem Karoli Baba Maharaj Ji and Lord Hanuman Ji — a peaceful Global Ram Naam Sankalp and digital seva.',
     type: 'website',
     siteName: 'Maharaj Ji Ram Jyoti',
     locale: 'hi_IN',
@@ -49,8 +66,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary',
-    title: 'Maharaj Ji Ram Jyoti | Global Ram Naam Sankalp',
-    description: 'A peaceful, non-commercial Global Ram Naam Sankalp dedicated to Neem Karoli Baba Maharaj Ji and Lord Hanuman Ji.',
+    title: 'Maharaj Ji Ram Jyoti | Dedicated to Neem Karoli Baba Maharaj Ji',
+    description: 'एक विश्व, एक संकल्प, एक नाम — श्री राम। Global Ram Naam Sankalp dedicated to Neem Karoli Baba Maharaj Ji and Lord Hanuman Ji.',
     ...(publicSiteUrl ? { images: [`${publicSiteUrl}/images/maharaj-ji.webp`] } : {}),
   },
 };

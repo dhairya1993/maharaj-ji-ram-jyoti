@@ -1,5 +1,11 @@
+import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
+
+export const metadata: Metadata = {
+  title: 'Offline | Maharaj Ji Ram Jyoti',
+  robots: { index: false, follow: false },
+};
 
 export default function OfflinePage() {
   return <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, background: '#faf7ef', color: '#18372f', textAlign: 'center' }}>

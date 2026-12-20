@@ -1,12 +1,9 @@
 import type { MetadataRoute } from 'next';
 import { getPublicSiteUrl } from '@/lib/site-url.js';
+import { buildSitemapEntries, isPreviewDeployment } from '@/lib/seo.js';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = getPublicSiteUrl();
-  if (!baseUrl) return [];
-  return [{
-    url: baseUrl,
-    changeFrequency: 'weekly',
-    priority: 1,
-  }];
+  const isPreview = isPreviewDeployment();
+  const baseUrl = isPreview ? null : getPublicSiteUrl();
+  return buildSitemapEntries({ baseUrl, isPreview }) as MetadataRoute.Sitemap;
 }
