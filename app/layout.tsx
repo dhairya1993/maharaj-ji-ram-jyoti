@@ -2,11 +2,11 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import './globals.css';
 import ServiceWorkerRegister from '@/components/service-worker-register';
-import { getPublicSiteUrl } from '@/lib/site-url.js';
+import { resolveConfiguredSiteUrl } from '@/lib/site-url.js';
 import { buildWebSiteJsonLd, isPreviewDeployment, serializeJsonLd } from '@/lib/seo.js';
 
 const previewDeployment = isPreviewDeployment();
-const publicSiteUrl = previewDeployment ? null : getPublicSiteUrl();
+const publicSiteUrl = previewDeployment ? null : resolveConfiguredSiteUrl();
 const websiteJsonLd = serializeJsonLd(buildWebSiteJsonLd(publicSiteUrl));
 
 export const viewport: Viewport = {

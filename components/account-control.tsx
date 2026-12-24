@@ -1,14 +1,62 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Eye, EyeOff, KeyRound, LogOut, Mail, ShieldCheck, UserRound, X } from 'lucide-react';
 import {
-  beginGoogleSignIn, isGoogleOAuthEnabled, isSoftLaunchMode, isSupabaseConfigured, requestPasswordReset, signInWithEmail, signOut, signUpWithEmail, updateAccountPassword,
+  beginGoogleSignIn, getTurnstileSiteKey, isEmailAuthEnabled, isGoogleOAuthEnabled, isSoftLaunchMode, isSupabaseConfigured, requestPasswordReset, signInWithEmail, signOut, signUpWithEmail, updateAccountPassword,
   type RamJyotiSession,
 } from '@/lib/supabase-browser';
 import { validateAuthCredentials, validateRecoveryPassword } from '@/lib/auth-recovery.js';
 import { toSafeUserError } from '@/lib/error-safety.js';
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        container: HTMLElement,
+        options: {
+          sitekey: string;
+          theme?: 'light' | 'dark' | 'auto';
+          callback: (token: string) => void;
+          'expired-callback'?: () => void;
+          'error-callback'?: () => void;
+        },
+      ) => string;
+      reset: (widgetId?: string) => void;
+      remove: (widgetId?: string) => void;
+    };
+  }
+}
+
+const TURNSTILE_SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+let turnstileScriptPromise: Promise<void> | null = null;
+
+function ensureTurnstileScriptLoaded(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.reject(new Error('Window unavailable'));
+  if (window.turnstile) return Promise.resolve();
+  if (!turnstileScriptPromise) {
+    turnstileScriptPromise = new Promise((resolve, reject) => {
+      const existing = document.querySelector<HTMLScriptElement>(`script[src="${TURNSTILE_SCRIPT_URL}"]`);
+      if (existing) {
+        existing.addEventListener('load', () => resolve(), { once: true });
+        existing.addEventListener('error', () => reject(new Error('Turnstile failed to load')), { once: true });
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = TURNSTILE_SCRIPT_URL;
+      script.async = true;
+      script.defer = true;
+      script.onload = () => resolve();
+      script.onerror = () => {
+        turnstileScriptPromise = null;
+        reject(new Error('Turnstile failed to load'));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return turnstileScriptPromise;
+}
 
 type RecoveryState = 'none' | 'ready' | 'invalid';
 
@@ -53,6 +101,10 @@ const labels = {
     confirm: 'Check your email for the confirmation link, then return here to sign in.',
     error: 'Please check your details and try again.', working: 'Please wait…',
     signed: 'Your Jaap history is linked to this account.',
+    captchaLabel: 'Security verification',
+    captchaRequired: 'Please complete the security check before continuing.',
+    captchaLoadError: 'Security check could not load. Please reload or check your connection.',
+    emailDisabledNote: 'Email sign-in and password registration are currently disabled. Guest Ram Naam Jaap remains active on this device.',
     guestCloudNotice: 'Temporary guest cloud session is active for this browser. Guest data may not be recoverable if browser data or session storage is cleared. Create an account or sign in to preserve progress across devices.',
   },
   hi: {
@@ -83,6 +135,10 @@ const labels = {
     confirm: 'पुष्टि लिंक के लिए अपना ईमेल देखें, फिर यहाँ लॉग इन करें।',
     error: 'कृपया जानकारी जाँचकर फिर प्रयास करें।', working: 'कृपया प्रतीक्षा करें…',
     signed: 'आपका जाप इतिहास इस खाते से जुड़ा है।',
+    captchaLabel: 'सुरक्षा सत्यापन',
+    captchaRequired: 'आगे बढ़ने से पहले कृपया सुरक्षा जांच पूरी करें।',
+    captchaLoadError: 'सुरक्षा जांच लोड नहीं हो सकी। कृपया पृष्ठ रीलोड करें या नेटवर्क जांचें।',
+    emailDisabledNote: 'ईमेल लॉग इन और नया खाता पंजीकरण अभी बंद हैं। इस डिवाइस पर अतिथि राम नाम जाप सक्रिय है।',
     guestCloudNotice: 'इस ब्राउज़र के लिए अस्थायी अतिथि क्लाउड सत्र सक्रिय है। ब्राउज़र डेटा या सत्र हटने पर अतिथि डेटा पुनर्प्राप्त नहीं हो सकेगा। सभी डिवाइस पर सुरक्षित रखने के लिए खाता बनाएँ या लॉग इन करें।',
   },
   gu: {
@@ -113,6 +169,10 @@ const labels = {
     confirm: 'કન્ફર્મેશન લિંક માટે ઈમેલ તપાસો, પછી અહીં લૉગિન કરો.',
     error: 'માહિતી તપાસીને ફરી પ્રયાસ કરો.', working: 'કૃપા કરીને રાહ જુઓ…',
     signed: 'તમારો જાપ ઇતિહાસ આ એકાઉન્ટ સાથે જોડાયેલો છે.',
+    captchaLabel: 'સુરક્ષા ચકાસણી',
+    captchaRequired: 'આગળ વધતાં પહેલાં કૃપા કરીને સુરક્ષા ચકાસણી પૂર્ણ કરો.',
+    captchaLoadError: 'સુરક્ષા ચકાસણી લોડ થઈ શકી નથી. કૃપા કરીને પેજ રિલોડ કરો અથવા નેટવર્ક તપાસો.',
+    emailDisabledNote: 'ઈમેલ લૉગિન અને નવું એકાઉન્ટ નોંધણી હાલ બંધ છે. આ ડિવાઇસ પર ગેસ્ટ રામ નામ જાપ સક્રિય છે.',
     guestCloudNotice: 'આ બ્રાઉઝર માટે હંગામી ગેસ્ટ ક્લાઉડ સેશન સક્રિય છે. બ્રાઉઝર ડેટા અથવા સેશન ભૂંસાય તો ગેસ્ટ ડેટા પાછો મેળવી શકાશે નહીં. બધા ડિવાઇસ પર સુરક્ષિત રાખવા એકાઉન્ટ બનાવો અથવા લૉગિન કરો.',
   },
 };
@@ -188,6 +248,7 @@ function focusModalControl(dialog: HTMLElement | null, preferredId?: string) {
   const fallback =
     preferred ??
     dialog.querySelector<HTMLElement>('input:not(:disabled)') ??
+    dialog.querySelector<HTMLElement>('button.auth-google:not(:disabled)') ??
     dialog.querySelector<HTMLElement>('button.auth-submit:not(:disabled)') ??
     dialog.querySelector<HTMLElement>('button.auth-close:not(:disabled)');
   fallback?.focus();
@@ -217,6 +278,7 @@ export default function AccountControl({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState('');
   const [invalidFields, setInvalidFields] = useState<{
     email?: boolean;
     password?: boolean;
@@ -226,27 +288,43 @@ export default function AccountControl({
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
+  const captchaContainerRef = useRef<HTMLDivElement | null>(null);
+  const captchaWidgetIdRef = useRef<string | null>(null);
 
   const softLaunch = isSoftLaunchMode();
   const googleOAuthEnabled = isGoogleOAuthEnabled();
+  const emailAuthEnabled = isEmailAuthEnabled();
+  const turnstileSiteKey = !softLaunch && isSupabaseConfigured() ? getTurnstileSiteKey() : null;
   const isRecoveryReady = !softLaunch && recoveryState === 'ready' && Boolean(session);
   const isRecoveryInvalid = !softLaunch && recoveryState === 'invalid';
   const isOpen = open || isRecoveryReady || isRecoveryInvalid;
-  const activeMode = isRecoveryInvalid ? 'forgot' : mode;
+  const activeMode = emailAuthEnabled && isRecoveryInvalid ? 'forgot' : mode;
   const emailHandle = session?.user.email?.split('@')[0] || t.account;
   const triggerAriaLabel = session ? `${t.account}: ${emailHandle}` : t.account;
   const visibleMessage = message || (isRecoveryInvalid ? (recoveryError || t.recoveryInvalid) : '');
   const isErrorBanner = error || (isRecoveryInvalid && !message);
   const errorMessageId = isErrorBanner && visibleMessage ? 'auth-error-message' : undefined;
 
-  function resetSensitiveFields() {
+  const resetCaptchaState = useCallback(() => {
+    setCaptchaToken('');
+    if (captchaWidgetIdRef.current && typeof window !== 'undefined' && window.turnstile) {
+      try {
+        window.turnstile.reset(captchaWidgetIdRef.current);
+      } catch {
+        /* Ignore Turnstile reset errors after unmount. */
+      }
+    }
+  }, []);
+
+  const resetSensitiveFields = useCallback(() => {
     setPassword('');
     setNewPassword('');
     setConfirmPassword('');
     setShowPassword(false);
     setShowNewPassword(false);
     setShowConfirmPassword(false);
-  }
+    resetCaptchaState();
+  }, [resetCaptchaState]);
 
   function closeModal() {
     setOpen(false);
@@ -268,10 +346,58 @@ export default function AccountControl({
     setMessage('');
     setError(false);
     setInvalidFields({});
+    resetCaptchaState();
     requestAnimationFrame(() => {
       focusModalControl(dialogRef.current, 'auth-email');
     });
   }
+
+  useEffect(() => {
+    const showTurnstile = Boolean(isOpen && turnstileSiteKey && emailAuthEnabled && !session && !isRecoveryReady);
+    if (!showTurnstile || !turnstileSiteKey) return;
+    let active = true;
+    const container = captchaContainerRef.current;
+    if (!container) return;
+
+    void ensureTurnstileScriptLoaded()
+      .then(() => {
+        if (!active || !container || !window.turnstile) return;
+        container.innerHTML = '';
+        captchaWidgetIdRef.current = window.turnstile.render(container, {
+          sitekey: turnstileSiteKey,
+          theme: 'light',
+          callback: (token: string) => {
+            if (!active) return;
+            setCaptchaToken(token);
+          },
+          'expired-callback': () => {
+            if (!active) return;
+            setCaptchaToken('');
+          },
+          'error-callback': () => {
+            if (!active) return;
+            setCaptchaToken('');
+          },
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setError(true);
+        setMessage(t.captchaLoadError);
+      });
+
+    return () => {
+      active = false;
+      if (captchaWidgetIdRef.current && typeof window !== 'undefined' && window.turnstile) {
+        try {
+          window.turnstile.remove(captchaWidgetIdRef.current);
+        } catch {
+          /* Ignore Turnstile cleanup failure. */
+        }
+      }
+      captchaWidgetIdRef.current = null;
+    };
+  }, [isOpen, turnstileSiteKey, emailAuthEnabled, session, isRecoveryReady, activeMode, t.captchaLoadError]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -316,10 +442,11 @@ export default function AccountControl({
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen, recoveryState, onClearRecovery]);
+  }, [isOpen, recoveryState, onClearRecovery, resetSensitiveFields]);
 
   async function submit() {
     if (busy) return;
+    if (!emailAuthEnabled) return;
     const check = validateAuthCredentials({ email, password, mode: activeMode });
     if (!check.valid) {
       setError(true);
@@ -335,10 +462,16 @@ export default function AccountControl({
       );
       return;
     }
+    if (turnstileSiteKey && !captchaToken.trim()) {
+      setError(true);
+      setMessage(t.captchaRequired);
+      return;
+    }
     setBusy(true); setMessage(''); setError(false); setInvalidFields({});
+    const submittedCaptcha = turnstileSiteKey ? captchaToken : undefined;
     try {
       if (activeMode === 'forgot') {
-        await requestPasswordReset(email.trim());
+        await requestPasswordReset(email.trim(), submittedCaptcha);
         setMessage(t.forgotSent);
         if (recoveryState !== 'none') {
           setOpen(true);
@@ -346,14 +479,14 @@ export default function AccountControl({
         }
       } else if (activeMode === 'in') {
         await onBeforeAuthSwitch?.();
-        const next = await signInWithEmail(email.trim(), password);
+        const next = await signInWithEmail(email.trim(), password, submittedCaptcha);
         await onAuthenticated(next);
         resetSensitiveFields();
         setOpen(false);
         requestAnimationFrame(() => triggerRef.current?.focus());
       } else {
         await onBeforeAuthSwitch?.();
-        const result = await signUpWithEmail(email.trim(), password);
+        const result = await signUpWithEmail(email.trim(), password, submittedCaptcha);
         if (result.session) {
           await onAuthenticated(result.session);
           resetSensitiveFields();
@@ -368,7 +501,10 @@ export default function AccountControl({
       setError(true);
       setInvalidFields({ email: true, password: activeMode !== 'forgot' });
       setMessage(toSafeUserError(e, t.error));
-    } finally { setBusy(false); }
+    } finally {
+      if (turnstileSiteKey) resetCaptchaState();
+      setBusy(false);
+    }
   }
 
   async function submitRecoveryPassword() {
@@ -488,67 +624,74 @@ export default function AccountControl({
           {!isSupabaseConfigured() ? <div className="auth-setup"><ShieldCheck size={17} aria-hidden="true" /><p>{softLaunch ? t.softLaunchSetup : t.setup}</p></div> : <>
             {googleOAuthEnabled && activeMode !== 'forgot' && <>
               <button type="button" className="button auth-google" disabled={busy} onClick={async () => { if (busy) return; try { setBusy(true); await onBeforeAuthSwitch?.(); await beginGoogleSignIn(); } catch (e) { setBusy(false); setError(true); setMessage(toSafeUserError(e, t.error)); } }}><span className="google-g">G</span>{t.google}</button>
-              <div className="auth-divider"><span />OR<span /></div>
+              {emailAuthEnabled && <div className="auth-divider"><span />OR<span /></div>}
             </>}
-            <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void submit(); }} noValidate>
-              <div className="auth-field">
-                <label htmlFor="auth-email">
-                  <span>{t.email}</span>
-                </label>
-                <input
-                  id="auth-email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (invalidFields.email) setInvalidFields((prev) => ({ ...prev, email: false }));
-                  }}
-                  placeholder={t.emailPlaceholder}
-                  aria-invalid={invalidFields.email || undefined}
-                  aria-describedby={invalidFields.email ? errorMessageId : undefined}
-                />
-              </div>
-              {activeMode !== 'forgot' && (
-                <PasswordField
-                  id="auth-password"
-                  name="password"
-                  label={t.password}
-                  value={password}
-                  autoComplete={activeMode === 'in' ? 'current-password' : 'new-password'}
-                  placeholder={t.passwordPlaceholder}
-                  visible={showPassword}
-                  showLabel={t.showPassword}
-                  hideLabel={t.hidePassword}
-                  invalid={Boolean(invalidFields.password)}
-                  describedBy={errorMessageId}
-                  onChange={(val) => {
-                    setPassword(val);
-                    if (invalidFields.password) setInvalidFields((prev) => ({ ...prev, password: false }));
-                  }}
-                  onToggle={() => setShowPassword((prev) => !prev)}
-                />
+            {emailAuthEnabled ? <>
+              <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void submit(); }} noValidate>
+                <div className="auth-field">
+                  <label htmlFor="auth-email">
+                    <span>{t.email}</span>
+                  </label>
+                  <input
+                    id="auth-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (invalidFields.email) setInvalidFields((prev) => ({ ...prev, email: false }));
+                    }}
+                    placeholder={t.emailPlaceholder}
+                    aria-invalid={invalidFields.email || undefined}
+                    aria-describedby={invalidFields.email ? errorMessageId : undefined}
+                  />
+                </div>
+                {activeMode !== 'forgot' && (
+                  <PasswordField
+                    id="auth-password"
+                    name="password"
+                    label={t.password}
+                    value={password}
+                    autoComplete={activeMode === 'in' ? 'current-password' : 'new-password'}
+                    placeholder={t.passwordPlaceholder}
+                    visible={showPassword}
+                    showLabel={t.showPassword}
+                    hideLabel={t.hidePassword}
+                    invalid={Boolean(invalidFields.password)}
+                    describedBy={errorMessageId}
+                    onChange={(val) => {
+                      setPassword(val);
+                      if (invalidFields.password) setInvalidFields((prev) => ({ ...prev, password: false }));
+                    }}
+                    onToggle={() => setShowPassword((prev) => !prev)}
+                  />
+                )}
+                {turnstileSiteKey && (
+                  <div ref={captchaContainerRef} className="auth-captcha" aria-label={t.captchaLabel} />
+                )}
+                <button
+                  type="submit"
+                  className="button button-primary auth-submit"
+                  disabled={busy}
+                >
+                  <Mail size={15} aria-hidden="true" />{busy ? t.working : activeMode === 'forgot' ? t.forgotSubmit : activeMode === 'in' ? t.submitIn : t.submitUp}
+                </button>
+              </form>
+              {activeMode === 'in' && (
+                <button type="button" className="auth-switch" onClick={() => switchAuthMode('forgot')}>{t.forgotLink}</button>
               )}
               <button
-                type="submit"
-                className="button button-primary auth-submit"
-                disabled={busy}
+                type="button"
+                className="auth-switch"
+                onClick={() => switchAuthMode(activeMode === 'in' ? 'up' : 'in')}
               >
-                <Mail size={15} aria-hidden="true" />{busy ? t.working : activeMode === 'forgot' ? t.forgotSubmit : activeMode === 'in' ? t.submitIn : t.submitUp}
+                {activeMode === 'forgot' ? t.backToSignIn : activeMode === 'in' ? t.switchUp : t.switchIn}
               </button>
-            </form>
-            {activeMode === 'in' && (
-              <button type="button" className="auth-switch" onClick={() => switchAuthMode('forgot')}>{t.forgotLink}</button>
+            </> : !googleOAuthEnabled && (
+              <div className="auth-setup"><ShieldCheck size={17} aria-hidden="true" /><p>{t.emailDisabledNote}</p></div>
             )}
-            <button
-              type="button"
-              className="auth-switch"
-              onClick={() => switchAuthMode(activeMode === 'in' ? 'up' : 'in')}
-            >
-              {activeMode === 'forgot' ? t.backToSignIn : activeMode === 'in' ? t.switchUp : t.switchIn}
-            </button>
           </>}
         </>}
         {visibleMessage && <p id="auth-error-message" className={`auth-message ${isErrorBanner ? 'is-error' : ''}`} role="status" aria-live="polite">{visibleMessage}</p>}

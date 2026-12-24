@@ -14,6 +14,7 @@ import { addOneJaap, EMPTY_JAAP_STATE, JAAP_PER_MALA, localDateKey, sanitizeJaap
 import AccountControl from '@/components/account-control';
 import {
   consumeOAuthCallbackAsync,
+  getTurnstileSiteKey,
   getValidSession,
   importGuestSnapshot,
   isAnonymousSession,
@@ -163,6 +164,7 @@ export default function RamJyotiApp() {
   const stateRef = useRef<JaapState>(EMPTY_JAAP_STATE);
   const transferModalRef = useRef<HTMLDivElement | null>(null);
   const interactiveAuthAtRef = useRef(0);
+  const anonBootstrapDisabledRef = useRef(false);
   const t = copy[language];
   const softLaunch = isSoftLaunchMode();
   const isGuestCloud = isAnonymousSession(session);
@@ -767,7 +769,10 @@ export default function RamJyotiApp() {
   }
 
   async function ensureGuestCloudSession(): Promise<RamJyotiSession | null> {
-    if (softLaunch || !isSupabaseConfigured() || !navigator.onLine) return null;
+    if (softLaunch || !isSupabaseConfigured() || !navigator.onLine || anonBootstrapDisabledRef.current) return null;
+    // If Turnstile CAPTCHA is active, silent background anonymous auth cannot complete a challenge;
+    // keep guest counting safely in local storage without spamming failed signup requests.
+    if (getTurnstileSiteKey()) return null;
     try {
       return await withTabLock('mrj-anon-bootstrap-lock', async () => {
         if (sessionRef.current) return sessionRef.current;
@@ -785,7 +790,17 @@ export default function RamJyotiApp() {
           return existing;
         }
 
-        const guestSession = await signInAsGuestAnonymously();
+        let guestSession: RamJyotiSession;
+        try {
+          guestSession = await signInAsGuestAnonymously();
+        } catch (anonError) {
+          const code = anonError && typeof anonError === 'object' && 'code' in anonError ? String(anonError.code ?? '') : '';
+          const msg = anonError instanceof Error ? anonError.message : '';
+          if (/anonymous.*disabled/i.test(code) || /anonymous.*disabled/i.test(msg)) {
+            anonBootstrapDisabledRef.current = true;
+          }
+          return null;
+        }
         transitionSnapshotIdentity(snapshotTrackerRef.current, guestSession.user.id);
         sessionRef.current = guestSession;
         setSession(guestSession);
@@ -1080,7 +1095,7 @@ export default function RamJyotiApp() {
         if (result.today_date && typeof result.today_jaap === 'number') {
           syncedDailyCounts[result.today_date] = result.today_jaap;
         }
-        setState({
+        const syncedState: JaapState = {
           ...next,
           totalJaap: result.total_jaap,
           totalMala: result.total_mala,
@@ -1088,7 +1103,9 @@ export default function RamJyotiApp() {
           currentMalaCount: result.current_mala_count,
           dailyCounts: syncedDailyCounts,
           lastUpdated: result.last_synced_at ?? next.lastUpdated,
-        });
+        };
+        stateRef.current = syncedState;
+        setState(syncedState);
         broadcastSyncEvent({ type: 'jaap_updated', userId: activeSession.user.id, syncVersion: result.sync_version ?? null });
         if (result.mala_completed) setShowComplete(true);
         fetchGlobalJaapTotals().then((global) => { if (global.configured) { setGlobalTotals(global.totals); setGlobalStatus('ready'); } }).catch(() => undefined);
@@ -1112,19 +1129,25 @@ export default function RamJyotiApp() {
             return;
           }
           setPendingOfflineJaap(pendingTotal);
-          const next = addOneJaap(state);
+          const baseline = stateRef.current;
+          const next = addOneJaap(baseline);
           safeWriteStorage(CLOUD_OFFLINE_SNAPSHOT_KEY, JSON.stringify({ userId: targetSession.user.id, state: next }));
+          stateRef.current = next;
           setState(next);
-          if (next.totalMala > state.totalMala) setShowComplete(true);
+          if (next.totalMala > baseline.totalMala) setShowComplete(true);
+          playSoftTone();
+          if ('vibrate' in navigator) navigator.vibrate?.(18);
           setAccountMessage(language === 'gu' ? 'જાપ આ ડિવાઇસમાં Queue થયો છે. Internet મળતાં Sync થશે.' : language === 'hi' ? 'जाप इस डिवाइस की कतार में सुरक्षित है। इंटरनेट मिलने पर सिंक होगा।' : 'Jaap is queued on this device and will sync when you are online.');
         } else setAccountMessage(toSafeUserError(error, 'Jaap could not be saved. Please try again.'));
       } finally { setCloudBusy(false); }
       return;
     }
-    const next = addOneJaap(state);
+    const baseline = stateRef.current;
+    const next = addOneJaap(baseline);
+    stateRef.current = next;
     setState(next);
     playSoftTone();
-    if (next.totalMala > state.totalMala) setShowComplete(true);
+    if (next.totalMala > baseline.totalMala) setShowComplete(true);
     if ('vibrate' in navigator) navigator.vibrate?.(18);
   }
 

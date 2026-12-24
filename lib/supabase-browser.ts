@@ -1,5 +1,7 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 import type { JaapState } from '@/lib/types';
+import { buildAuthCaptchaOptions, getTurnstileSiteKey, isEmailAuthFlagEnabled, isTurnstileEnabled, resolveAuthRedirectUrl } from './auth-recovery.js';
+import { resolveConfiguredSiteUrl } from './site-url.js';
 import { isSoftLaunchMode, isValidSupabaseOrigin } from './soft-launch.js';
 
 export type RamJyotiSession = Session;
@@ -199,7 +201,17 @@ function isValidSupabaseUrl(value: string) {
   return isValidSupabaseOrigin(value);
 }
 
-export { isSoftLaunchMode };
+export { getTurnstileSiteKey, isSoftLaunchMode, isTurnstileEnabled };
+
+function getBrowserAuthRedirectUrl() {
+  const origin = typeof window !== 'undefined' ? window.location.origin : null;
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+  return resolveAuthRedirectUrl({
+    origin,
+    pathname,
+    publicSiteUrl: resolveConfiguredSiteUrl(),
+  });
+}
 
 export function isSupabaseConfigured() {
   if (isSoftLaunchMode()) return false;
@@ -209,6 +221,11 @@ export function isSupabaseConfigured() {
 export function isGoogleOAuthEnabled() {
   if (isSoftLaunchMode()) return false;
   return process.env.NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH === 'true';
+}
+
+export function isEmailAuthEnabled() {
+  if (isSoftLaunchMode()) return false;
+  return isEmailAuthFlagEnabled(process.env.NEXT_PUBLIC_ENABLE_EMAIL_AUTH);
 }
 
 export function getSupabaseBrowserClient() {
@@ -226,19 +243,29 @@ export function getSupabaseBrowserClient() {
   return browserClient;
 }
 
-export async function signInWithEmail(email: string, password: string): Promise<RamJyotiSession> {
+export async function signInWithEmail(email: string, password: string, captchaToken?: string): Promise<RamJyotiSession> {
   const client = getSupabaseBrowserClient();
   if (!client) throw new Error('Supabase is not configured. Add the project URL and anon key to .env.local.');
-  const { data, error } = await client.auth.signInWithPassword({ email, password });
+  const options = buildAuthCaptchaOptions(captchaToken);
+  const { data, error } = await client.auth.signInWithPassword(
+    Object.keys(options).length > 0 ? { email, password, options } : { email, password },
+  );
   if (error) throw error;
   if (!data.session) throw new Error('Sign-in succeeded but no active session was returned.');
   return data.session;
 }
 
-export async function signUpWithEmail(email: string, password: string) {
+export async function signUpWithEmail(email: string, password: string, captchaToken?: string) {
   const client = getSupabaseBrowserClient();
   if (!client) throw new Error('Supabase is not configured. Add the project URL and anon key to .env.local.');
-  const { data, error } = await client.auth.signUp({ email, password });
+  const emailRedirectTo = getBrowserAuthRedirectUrl();
+  const options = {
+    ...(emailRedirectTo ? { emailRedirectTo } : {}),
+    ...buildAuthCaptchaOptions(captchaToken),
+  };
+  const { data, error } = await client.auth.signUp(
+    Object.keys(options).length > 0 ? { email, password, options } : { email, password },
+  );
   if (error) throw error;
   return { session: data.session, confirmationRequired: !data.session };
 }
@@ -249,19 +276,23 @@ export async function beginGoogleSignIn() {
   }
   const client = getSupabaseBrowserClient();
   if (!client) throw new Error('Supabase is not configured. Add the project URL and anon key to .env.local.');
+  const redirectTo = getBrowserAuthRedirectUrl();
   const { error } = await client.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: `${window.location.origin}${window.location.pathname}` },
+    ...(redirectTo ? { options: { redirectTo } } : {}),
   });
   if (error) throw error;
 }
 
-export async function requestPasswordReset(email: string) {
+export async function requestPasswordReset(email: string, captchaToken?: string) {
   const client = getSupabaseBrowserClient();
   if (!client) throw new Error('Supabase is not configured. Add the project URL and anon key to .env.local.');
-  const { error } = await client.auth.resetPasswordForEmail(email, {
-    redirectTo: `${window.location.origin}${window.location.pathname}`,
-  });
+  const redirectTo = getBrowserAuthRedirectUrl();
+  const options = {
+    ...(redirectTo ? { redirectTo } : {}),
+    ...buildAuthCaptchaOptions(captchaToken),
+  };
+  const { error } = await client.auth.resetPasswordForEmail(email, options);
   if (error) throw error;
 }
 
@@ -308,10 +339,13 @@ export async function getValidSession(): Promise<RamJyotiSession | null> {
   return data.session;
 }
 
-export async function signInAsGuestAnonymously(): Promise<RamJyotiSession> {
+export async function signInAsGuestAnonymously(captchaToken?: string): Promise<RamJyotiSession> {
   const client = getSupabaseBrowserClient();
   if (!client) throw new Error('Supabase is not configured. Guest mode continues locally.');
-  const { data, error } = await client.auth.signInAnonymously();
+  const options = buildAuthCaptchaOptions(captchaToken);
+  const { data, error } = await client.auth.signInAnonymously(
+    Object.keys(options).length > 0 ? { options } : undefined,
+  );
   if (error) throw error;
   if (!data.session) throw new Error('Anonymous guest session could not be initialized.');
   return data.session;
