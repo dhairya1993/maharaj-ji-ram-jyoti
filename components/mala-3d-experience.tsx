@@ -120,33 +120,33 @@ function MalaLightweightFallback({
     >
       <defs>
         <radialGradient id="malaAura" cx="50%" cy="44%" r="54%">
-          <stop offset="0%" stopColor="#efd8a7" stopOpacity="0.45" />
-          <stop offset="55%" stopColor="#f2eee4" stopOpacity="0.22" />
-          <stop offset="100%" stopColor="#faf7ef" stopOpacity="0" />
+          <stop offset="0%" stopColor="#e8e0cf" stopOpacity="0.42" />
+          <stop offset="55%" stopColor="#f2eee6" stopOpacity="0.20" />
+          <stop offset="100%" stopColor="#fdfcf9" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="skinPalmGrad" x1="15%" y1="10%" x2="88%" y2="95%">
-          <stop offset="0%" stopColor="#dfb08d" />
-          <stop offset="52%" stopColor="#cf9670" />
-          <stop offset="100%" stopColor="#b87e59" />
+          <stop offset="0%" stopColor="#e6bfa5" />
+          <stop offset="52%" stopColor="#d9aa8c" />
+          <stop offset="100%" stopColor="#c59274" />
         </linearGradient>
         <linearGradient id="skinThumbGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#e5b997" />
-          <stop offset="100%" stopColor="#c58964" />
+          <stop offset="0%" stopColor="#ebc6ae" />
+          <stop offset="100%" stopColor="#ce9b7d" />
         </linearGradient>
         <radialGradient id="beadWoodGrad" cx="35%" cy="30%" r="70%">
-          <stop offset="0%" stopColor="#b47344" />
+          <stop offset="0%" stopColor="#b06b3f" />
           <stop offset="60%" stopColor="#7f4624" />
-          <stop offset="100%" stopColor="#522912" />
+          <stop offset="100%" stopColor="#4f2611" />
         </radialGradient>
         <radialGradient id="beadActiveGrad" cx="38%" cy="32%" r="70%">
-          <stop offset="0%" stopColor="#f7dc9b" />
-          <stop offset="55%" stopColor="#c99b52" />
-          <stop offset="100%" stopColor="#7c5422" />
+          <stop offset="0%" stopColor="#f2dfb4" />
+          <stop offset="55%" stopColor="#c49454" />
+          <stop offset="100%" stopColor="#784f24" />
         </radialGradient>
         <radialGradient id="sumeruGrad" cx="35%" cy="30%" r="70%">
-          <stop offset="0%" stopColor="#f0cf88" />
-          <stop offset="65%" stopColor="#b57d34" />
-          <stop offset="100%" stopColor="#6c4516" />
+          <stop offset="0%" stopColor="#dec08e" />
+          <stop offset="65%" stopColor="#a77238" />
+          <stop offset="100%" stopColor="#653f18" />
         </radialGradient>
       </defs>
 
