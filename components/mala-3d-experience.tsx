@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { Flame, RotateCcw, Sparkles } from 'lucide-react';
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { Component, type ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   computeMalaBeadLayout,
   getBeadDisplayState,
@@ -13,8 +13,36 @@ import {
 
 const Mala3dCanvas = dynamic(() => import('./mala-3d-canvas'), {
   ssr: false,
-  loading: () => <div className="mala-3d-loading" aria-hidden="true" />,
+  loading: () => (
+    <div className="mala-3d-loading" role="status" aria-live="polite">
+      <span className="mala-3d-loading-ring" aria-hidden="true" />
+      <small>Preparing Ram Naam Mala…</small>
+    </div>
+  ),
 });
+
+class Mala3dErrorBoundary extends Component<
+  { onErrorFallback: () => void; children: ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { onErrorFallback: () => void; children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch() {
+    this.props.onErrorFallback();
+  }
+
+  render() {
+    if (this.state.hasError) return null;
+    return this.props.children;
+  }
+}
 
 type Language = 'en' | 'hi' | 'gu';
 
@@ -46,8 +74,8 @@ function getWebglSnapshot(): boolean {
   try {
     const testCanvas = document.createElement('canvas');
     const gl =
-      testCanvas.getContext('webgl2', { failIfMajorPerformanceCaveat: true }) ||
-      testCanvas.getContext('webgl', { failIfMajorPerformanceCaveat: true }) ||
+      testCanvas.getContext('webgl2') ||
+      testCanvas.getContext('webgl') ||
       testCanvas.getContext('experimental-webgl');
     cachedWebglSupport = Boolean(gl);
   } catch {
@@ -338,11 +366,13 @@ export default function Mala3dExperience({
       >
         <div className="mala-stage-glow" aria-hidden="true" />
         {renderMode === '3d' ? (
-          <Mala3dCanvas
-            activeBeadIndex={display.activeBeadIndex}
-            tapSequence={display.totalJaap}
-            onContextLostFallback={() => setWebglContextLost(true)}
-          />
+          <Mala3dErrorBoundary onErrorFallback={() => setWebglContextLost(true)}>
+            <Mala3dCanvas
+              activeBeadIndex={display.activeBeadIndex}
+              tapSequence={display.totalJaap}
+              onContextLostFallback={() => setWebglContextLost(true)}
+            />
+          </Mala3dErrorBoundary>
         ) : (
           <MalaLightweightFallback
             activeBeadIndex={display.activeBeadIndex}

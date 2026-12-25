@@ -19,6 +19,7 @@ import {
   getTurnstileSiteKey,
   getValidSession,
   importGuestSnapshot,
+  isAnonymousAuthEnabled,
   isAnonymousSession,
   isRegisteredSession,
   isSoftLaunchMode,
@@ -161,11 +162,13 @@ export default function RamJyotiApp() {
   const [transferAccountSnapshot, setTransferAccountSnapshot] = useState<JaapState>(EMPTY_JAAP_STATE);
   const [recoveryState, setRecoveryState] = useState<'none' | 'ready' | 'invalid'>('none');
   const [recoveryError, setRecoveryError] = useState('');
+  const [authError, setAuthError] = useState('');
   const snapshotTrackerRef = useRef(createSnapshotStateTracker());
   const sessionRef = useRef<RamJyotiSession | null>(null);
   const stateRef = useRef<JaapState>(EMPTY_JAAP_STATE);
   const transferModalRef = useRef<HTMLDivElement | null>(null);
   const interactiveAuthAtRef = useRef(0);
+  const hydratingAuthCountRef = useRef(0);
   const anonBootstrapDisabledRef = useRef(false);
   const lastChantTapAtRef = useRef(0);
   const chantInFlightRef = useRef(false);
@@ -273,7 +276,7 @@ export default function RamJyotiApp() {
       }
 
       if (transition === 'preserve_anonymous_and_activate' && nextSession) {
-        if (Date.now() - interactiveAuthAtRef.current >= 15000 && current) {
+        if (hydratingAuthCountRef.current === 0 && Date.now() - interactiveAuthAtRef.current >= 15000 && current) {
           let rawQueue: unknown = [];
           try {
             const raw = localStorage.getItem(OFFLINE_JAAP_QUEUE_KEY);
@@ -288,14 +291,16 @@ export default function RamJyotiApp() {
           });
           if (pkg) safeWriteStorage(PENDING_GUEST_TRANSFER_KEY, JSON.stringify(pkg));
         }
-        if (Date.now() - interactiveAuthAtRef.current >= 15000) {
+        if (hydratingAuthCountRef.current === 0 && Date.now() - interactiveAuthAtRef.current >= 15000) {
+          setAuthError('');
           void activateAccount(nextSession, undefined, 'session_restore');
         }
         return;
       }
 
       if (transition === 'activate' && nextSession) {
-        if (Date.now() - interactiveAuthAtRef.current >= 15000) {
+        if (hydratingAuthCountRef.current === 0 && Date.now() - interactiveAuthAtRef.current >= 15000) {
+          setAuthError('');
           void activateAccount(nextSession, undefined, 'session_restore');
         }
         return;
@@ -334,41 +339,53 @@ export default function RamJyotiApp() {
         if (savedSound === 'true') setSound(true);
 
         if (!isSoftLaunchMode()) {
-          if (callbackInfo.hasError && active) {
-            setRecoveryState('invalid');
-            setRecoveryError(callbackInfo.errorDescription || '');
-            window.history.replaceState({}, document.title, window.location.pathname);
-          }
+          hydratingAuthCountRef.current += 1;
+          try {
+            let callbackFailed = false;
+            let callbackErrorMessage = callbackInfo.errorDescription || '';
+            const callbackSession = await consumeOAuthCallbackAsync().catch((err) => {
+              callbackFailed = true;
+              if (!callbackErrorMessage && err instanceof Error && err.message) {
+                callbackErrorMessage = err.message;
+              }
+              return null;
+            });
+            const currentSession = callbackSession || await getValidSession().catch(() => null);
 
-          let callbackFailed = false;
-          const callbackSession = await consumeOAuthCallbackAsync().catch(() => {
-            callbackFailed = true;
-            return null;
-          });
-          const currentSession = callbackSession || await getValidSession().catch(() => null);
-
-          if (active && callbackInfo.hasAuthParams && !callbackInfo.hasError) {
-            window.history.replaceState({}, document.title, window.location.pathname);
-          }
-
-          if (active && !callbackInfo.hasError && (callbackInfo.isRecoveryHint || (callbackFailed && (callbackInfo.hasCode || callbackInfo.hasAccessToken || callbackInfo.hasTokenHash)))) {
-            if (currentSession) {
-              setRecoveryState('ready');
-              setRecoveryError('');
-            } else {
-              setRecoveryState('invalid');
-              setRecoveryError('');
+            if (active && callbackInfo.hasAuthParams) {
+              window.history.replaceState({}, document.title, window.location.pathname);
             }
-          }
 
-          if (active && currentSession) {
-            try {
-              const cached = localStorage.getItem(CLOUD_OFFLINE_SNAPSHOT_KEY);
-              const parsed = cached ? JSON.parse(cached) : null;
-              if (parsed?.userId === currentSession.user.id && parsed?.state) setState(sanitizeJaapState(parsed.state));
-            } catch { /* Ignore an invalid local offline snapshot. */ }
-            setSession(currentSession);
-            await activateAccount(currentSession, guestState, 'session_restore');
+            if (active && (callbackInfo.hasError || callbackFailed) && !currentSession) {
+              if (callbackInfo.isRecoveryHint || callbackInfo.hasTokenHash) {
+                setRecoveryState('invalid');
+                setRecoveryError(callbackErrorMessage);
+              } else {
+                setAuthError(callbackErrorMessage || 'Could not complete sign-in. Please try again.');
+              }
+            } else if (active && !callbackInfo.hasError && callbackInfo.isRecoveryHint) {
+              if (currentSession) {
+                setRecoveryState('ready');
+                setRecoveryError('');
+                setAuthError('');
+              } else {
+                setRecoveryState('invalid');
+                setRecoveryError('');
+              }
+            }
+
+            if (active && currentSession) {
+              setAuthError('');
+              try {
+                const cached = localStorage.getItem(CLOUD_OFFLINE_SNAPSHOT_KEY);
+                const parsed = cached ? JSON.parse(cached) : null;
+                if (parsed?.userId === currentSession.user.id && parsed?.state) setState(sanitizeJaapState(parsed.state));
+              } catch { /* Ignore an invalid local offline snapshot. */ }
+              setSession(currentSession);
+              await activateAccount(currentSession, guestState, 'session_restore');
+            }
+          } finally {
+            hydratingAuthCountRef.current = Math.max(0, hydratingAuthCountRef.current - 1);
           }
         }
       } catch (error) {
@@ -772,7 +789,7 @@ export default function RamJyotiApp() {
   }
 
   async function ensureGuestCloudSession(): Promise<RamJyotiSession | null> {
-    if (softLaunch || !isSupabaseConfigured() || !navigator.onLine || anonBootstrapDisabledRef.current) return null;
+    if (softLaunch || !isSupabaseConfigured() || !isAnonymousAuthEnabled() || !navigator.onLine || anonBootstrapDisabledRef.current) return null;
     // If Turnstile CAPTCHA is active, silent background anonymous auth cannot complete a challenge;
     // keep guest counting safely in local storage without spamming failed signup requests.
     if (getTurnstileSiteKey()) return null;
@@ -1091,7 +1108,7 @@ export default function RamJyotiApp() {
     lastChantTapAtRef.current = tapNow;
     try {
       let targetSession = session;
-      if (!targetSession && !softLaunch && isSupabaseConfigured() && navigator.onLine) {
+      if (!targetSession && !softLaunch && isSupabaseConfigured() && isAnonymousAuthEnabled() && navigator.onLine) {
         setCloudBusy(true);
         targetSession = await ensureGuestCloudSession();
         setCloudBusy(false);
@@ -1242,6 +1259,8 @@ export default function RamJyotiApp() {
             recoveryState={recoveryState}
             recoveryError={recoveryError}
             onClearRecovery={() => { setRecoveryState('none'); setRecoveryError(''); }}
+            authError={authError}
+            onClearAuthError={() => setAuthError('')}
           />
           <button className="icon-button sound-toggle" onClick={() => setSound((v) => !v)} aria-label={sound ? t.soundOff : t.soundOn} title={t.sound}>{sound ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
           <button className="icon-button mobile-menu-button" onClick={() => setMobileMenu((v) => !v)} aria-label="Toggle menu">{mobileMenu ? <X /> : <Menu />}</button>

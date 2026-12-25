@@ -70,6 +70,8 @@ type Props = {
   recoveryState?: RecoveryState;
   recoveryError?: string;
   onClearRecovery?: () => void;
+  authError?: string;
+  onClearAuthError?: () => void;
 };
 
 const labels = {
@@ -264,6 +266,8 @@ export default function AccountControl({
   recoveryState = 'none',
   recoveryError = '',
   onClearRecovery,
+  authError = '',
+  onClearAuthError,
 }: Props) {
   const t = labels[language];
   const [open, setOpen] = useState(false);
@@ -297,12 +301,13 @@ export default function AccountControl({
   const turnstileSiteKey = !softLaunch && isSupabaseConfigured() ? getTurnstileSiteKey() : null;
   const isRecoveryReady = !softLaunch && recoveryState === 'ready' && Boolean(session);
   const isRecoveryInvalid = !softLaunch && recoveryState === 'invalid';
-  const isOpen = open || isRecoveryReady || isRecoveryInvalid;
+  const hasAuthError = !softLaunch && Boolean(authError) && !session && !isRecoveryInvalid;
+  const isOpen = open || isRecoveryReady || isRecoveryInvalid || hasAuthError;
   const activeMode = emailAuthEnabled && isRecoveryInvalid ? 'forgot' : mode;
   const emailHandle = session?.user.email?.split('@')[0] || t.account;
   const triggerAriaLabel = session ? `${t.account}: ${emailHandle}` : t.account;
-  const visibleMessage = message || (isRecoveryInvalid ? (recoveryError || t.recoveryInvalid) : '');
-  const isErrorBanner = error || (isRecoveryInvalid && !message);
+  const visibleMessage = message || (isRecoveryInvalid ? (recoveryError || t.recoveryInvalid) : hasAuthError ? authError : '');
+  const isErrorBanner = error || (isRecoveryInvalid && !message) || (hasAuthError && !message);
   const errorMessageId = isErrorBanner && visibleMessage ? 'auth-error-message' : undefined;
 
   const resetCaptchaState = useCallback(() => {
@@ -331,6 +336,7 @@ export default function AccountControl({
     resetSensitiveFields();
     setInvalidFields({});
     if (recoveryState !== 'none') onClearRecovery?.();
+    if (authError) onClearAuthError?.();
     requestAnimationFrame(() => triggerRef.current?.focus());
   }
 
@@ -340,6 +346,7 @@ export default function AccountControl({
       setOpen(true);
       onClearRecovery?.();
     }
+    if (authError) onClearAuthError?.();
     setMode(nextMode);
     setPassword('');
     setShowPassword(false);
@@ -417,6 +424,7 @@ export default function AccountControl({
         resetSensitiveFields();
         setInvalidFields({});
         if (recoveryState !== 'none') onClearRecovery?.();
+        if (authError) onClearAuthError?.();
         requestAnimationFrame(() => triggerRef.current?.focus());
         return;
       }
@@ -442,7 +450,7 @@ export default function AccountControl({
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen, recoveryState, onClearRecovery, resetSensitiveFields]);
+  }, [isOpen, recoveryState, onClearRecovery, authError, onClearAuthError, resetSensitiveFields]);
 
   async function submit() {
     if (busy) return;
@@ -552,7 +560,7 @@ export default function AccountControl({
       type="button"
       className={`account-trigger ${session ? 'is-signed-in' : ''}`}
       aria-label={triggerAriaLabel}
-      onClick={() => { setOpen(true); setMessage(''); setError(false); setInvalidFields({}); }}
+      onClick={() => { setOpen(true); setMessage(''); setError(false); setInvalidFields({}); if (authError) onClearAuthError?.(); }}
     >
       <UserRound size={15} aria-hidden="true" /> <span>{emailHandle}</span>
     </button>
@@ -614,7 +622,7 @@ export default function AccountControl({
           </form>
         </> : session ? <>
           <p className="auth-description">{t.signed}</p>
-          <div className="auth-user"><UserRound size={17} aria-hidden="true" /><span>{session.user.email}</span></div>
+          <div className="auth-user"><UserRound size={17} aria-hidden="true" /><span>{session.user.email || (typeof session.user.user_metadata?.full_name === 'string' && session.user.user_metadata.full_name) || t.signed}</span></div>
           <button type="button" className="button button-primary auth-submit" disabled={busy} onClick={logout}><LogOut size={16} aria-hidden="true" />{busy ? t.working : t.logout}</button>
         </> : <>
           <p className="auth-description">{activeMode === 'forgot' ? t.forgotDesc : t.note}</p>

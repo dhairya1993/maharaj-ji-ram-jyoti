@@ -16,6 +16,7 @@ export default function BrandLogo({ variant = 'header', showTagline = true }: Br
           width={size}
           height={size}
           sizes={`${size}px`}
+          priority={variant === 'header'}
           className="brand-emblem-img"
         />
         <span className="brand-emblem-dot" title="Shri Ram Jyoti" />

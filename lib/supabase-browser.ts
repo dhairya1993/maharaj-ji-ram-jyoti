@@ -1,6 +1,6 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 import type { JaapState } from '@/lib/types';
-import { buildAuthCaptchaOptions, getTurnstileSiteKey, isEmailAuthFlagEnabled, isTurnstileEnabled, resolveAuthRedirectUrl } from './auth-recovery.js';
+import { buildAuthCaptchaOptions, getTurnstileSiteKey, isAnonymousAuthFlagEnabled, isEmailAuthFlagEnabled, isTurnstileEnabled, resolveAuthRedirectUrl } from './auth-recovery.js';
 import { resolveConfiguredSiteUrl } from './site-url.js';
 import { isSoftLaunchMode, isValidSupabaseOrigin } from './soft-launch.js';
 
@@ -228,6 +228,11 @@ export function isEmailAuthEnabled() {
   return isEmailAuthFlagEnabled(process.env.NEXT_PUBLIC_ENABLE_EMAIL_AUTH);
 }
 
+export function isAnonymousAuthEnabled() {
+  if (isSoftLaunchMode()) return false;
+  return isAnonymousAuthFlagEnabled(process.env.NEXT_PUBLIC_ENABLE_ANONYMOUS_AUTH);
+}
+
 export function getSupabaseBrowserClient() {
   if (!isSupabaseConfigured()) return null;
   if (!browserClient) {
@@ -322,13 +327,54 @@ export function subscribeToAuthEvents(
   };
 }
 
+let inFlightOAuthConsumePromise: Promise<RamJyotiSession | null> | null = null;
+
 export async function consumeOAuthCallbackAsync(): Promise<RamJyotiSession | null> {
   const client = getSupabaseBrowserClient();
   if (!client) return null;
-  // Supabase JS handles PKCE code exchange and URL cleanup when detectSessionInUrl is enabled.
-  const { data, error } = await client.auth.getSession();
-  if (error) throw error;
-  return data.session;
+
+  if (inFlightOAuthConsumePromise) {
+    return inFlightOAuthConsumePromise;
+  }
+
+  inFlightOAuthConsumePromise = (async () => {
+    if (typeof window !== 'undefined') {
+      const searchParams = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(
+        window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash,
+      );
+      const oauthErrorDesc = (
+        searchParams.get('error_description') ||
+        hashParams.get('error_description') ||
+        searchParams.get('error') ||
+        hashParams.get('error') ||
+        ''
+      ).trim();
+      if (oauthErrorDesc) {
+        throw new Error(oauthErrorDesc);
+      }
+
+      const { data, error } = await client.auth.getSession();
+      if (error) throw error;
+      if (data.session) return data.session;
+
+      const authCode = searchParams.get('code')?.trim();
+      if (authCode) {
+        const { data: exchanged, error: exchangeError } = await client.auth.exchangeCodeForSession(authCode);
+        if (exchangeError) throw exchangeError;
+        return exchanged.session ?? null;
+      }
+      return null;
+    }
+
+    const { data, error } = await client.auth.getSession();
+    if (error) throw error;
+    return data.session;
+  })().finally(() => {
+    inFlightOAuthConsumePromise = null;
+  });
+
+  return inFlightOAuthConsumePromise;
 }
 
 export async function getValidSession(): Promise<RamJyotiSession | null> {

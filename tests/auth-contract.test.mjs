@@ -135,7 +135,8 @@ test('Phase 17A.11.1 remediates initial focus, invalid recovery back-to-sign-in,
 
   // AUTH-QA-02: transitioning from invalid recovery URL via Back to sign in preserves modal open and switches to Sign in
   assert.match(authUi, /if \(recoveryState !== 'none'\) \{\s*\/\/[^\n]*\n\s*setOpen\(true\);\s*onClearRecovery\?\.\(\);\s*\}/);
-  assert.match(app, /if \(callbackInfo\.hasError && active\)\s*\{\s*setRecoveryState\('invalid'\);\s*setRecoveryError\(callbackInfo\.errorDescription \|\| ''\);\s*window\.history\.replaceState\(\{\}, document\.title, window\.location\.pathname\);/);
+  assert.match(app, /setRecoveryState\('invalid'\);\s*setRecoveryError\(callbackErrorMessage\);/);
+  assert.match(app, /if \(active && callbackInfo\.hasAuthParams\) \{\s*window\.history\.replaceState\(\{\}, document\.title, window\.location\.pathname\);\s*\}/);
   const expiredCallback = parseAuthCallbackState(
     '?error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
     '',
