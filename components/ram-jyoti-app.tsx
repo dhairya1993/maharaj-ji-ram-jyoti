@@ -5,12 +5,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays, ChevronDown, Flame, Flower2, Globe2,
   Heart, History, Languages, Leaf, Menu,
-  RotateCcw, ShieldCheck, Sun, Volume2, VolumeX, X,
+  ShieldCheck, Sun, Volume2, VolumeX, X,
 } from 'lucide-react';
 import BrandLogo from '@/components/brand-logo';
 import MaharajDarshan from '@/components/maharaj-darshan';
 import HanumanBhakti from '@/components/hanuman-bhakti';
-import { addOneJaap, EMPTY_JAAP_STATE, JAAP_PER_MALA, localDateKey, sanitizeJaapState } from '@/lib/jaap';
+import Mala3dExperience from '@/components/mala-3d-experience';
+import { addOneJaap, EMPTY_JAAP_STATE, localDateKey, sanitizeJaapState } from '@/lib/jaap';
+import { shouldAcceptBeadTap } from '@/lib/mala-display.js';
 import AccountControl from '@/components/account-control';
 import {
   consumeOAuthCallbackAsync,
@@ -165,12 +167,13 @@ export default function RamJyotiApp() {
   const transferModalRef = useRef<HTMLDivElement | null>(null);
   const interactiveAuthAtRef = useRef(0);
   const anonBootstrapDisabledRef = useRef(false);
+  const lastChantTapAtRef = useRef(0);
+  const chantInFlightRef = useRef(false);
   const t = copy[language];
   const softLaunch = isSoftLaunchMode();
   const isGuestCloud = isAnonymousSession(session);
   const registeredSession = isRegisteredSession(session) ? session : null;
   const todayCount = mountedTodayKey ? (state.dailyCounts[mountedTodayKey] ?? 0) : 0;
-  const progress = (state.currentMalaCount / JAAP_PER_MALA) * 100;
 
   useEffect(() => {
     sessionRef.current = session;
@@ -1047,108 +1050,138 @@ export default function RamJyotiApp() {
       const AudioContextClass = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioContextClass) return;
       const ctx = new AudioContextClass();
+      const beadOsc = ctx.createOscillator();
+      const beadGain = ctx.createGain();
+      beadOsc.type = 'triangle';
+      beadOsc.frequency.setValueAtTime(340, ctx.currentTime);
+      beadOsc.frequency.exponentialRampToValueAtTime(145, ctx.currentTime + 0.045);
+      beadGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      beadGain.gain.exponentialRampToValueAtTime(0.04, ctx.currentTime + 0.005);
+      beadGain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.055);
+      beadOsc.connect(beadGain);
+      beadGain.connect(ctx.destination);
+      beadOsc.start();
+      beadOsc.stop(ctx.currentTime + 0.06);
+
       const oscillator = ctx.createOscillator();
       const gain = ctx.createGain();
       oscillator.type = 'sine'; oscillator.frequency.value = 528;
       gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.035, ctx.currentTime + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.28);
-      oscillator.connect(gain); gain.connect(ctx.destination); oscillator.start(); oscillator.stop(ctx.currentTime + 0.3);
+      gain.gain.exponentialRampToValueAtTime(0.025, ctx.currentTime + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.26);
+      oscillator.connect(gain); gain.connect(ctx.destination); oscillator.start(); oscillator.stop(ctx.currentTime + 0.28);
       oscillator.onended = () => void ctx.close();
     } catch { /* Audio is optional; counting must always work. */ }
   }
 
   async function chant() {
-    if (!ready || cloudBusy) return;
-    let targetSession = session;
-    if (!targetSession && !softLaunch && isSupabaseConfigured() && navigator.onLine) {
-      setCloudBusy(true);
-      targetSession = await ensureGuestCloudSession();
-      setCloudBusy(false);
-    }
-    if (targetSession) {
-      setCloudBusy(true);
-      const batchId = crypto.randomUUID();
-      const todayKey = localDateKey();
-      try {
-        const activeSession = await getValidSession();
-        if (!activeSession) throw new Error('Your session expired. Please sign in again.');
-        if (snapshotTrackerRef.current.activeUserId !== activeSession.user.id) {
-          transitionSnapshotIdentity(snapshotTrackerRef.current, activeSession.user.id);
-        }
-        sessionRef.current = activeSession;
-        setSession(activeSession);
-        const reqCtx = beginCloudSnapshotRequest(snapshotTrackerRef.current, activeSession.user.id);
-        const result = await recordCloudJaapBatch(activeSession, { batchId, delta: 1, jaapDate: todayKey });
-        if (!commitCloudSnapshot(snapshotTrackerRef.current, {
-          userId: activeSession.user.id,
-          epoch: reqCtx?.epoch,
-          nextVersion: result.sync_version ?? null,
-        })) {
-          return;
-        }
-        const next = addOneJaap(stateRef.current);
-        const syncedDailyCounts = { ...next.dailyCounts };
-        if (result.jaap_date && typeof result.target_date_jaap === 'number') {
-          syncedDailyCounts[result.jaap_date] = result.target_date_jaap;
-        }
-        if (result.today_date && typeof result.today_jaap === 'number') {
-          syncedDailyCounts[result.today_date] = result.today_jaap;
-        }
-        const syncedState: JaapState = {
-          ...next,
-          totalJaap: result.total_jaap,
-          totalMala: result.total_mala,
-          totalJyoti: result.total_jyoti,
-          currentMalaCount: result.current_mala_count,
-          dailyCounts: syncedDailyCounts,
-          lastUpdated: result.last_synced_at ?? next.lastUpdated,
-        };
-        stateRef.current = syncedState;
-        setState(syncedState);
-        broadcastSyncEvent({ type: 'jaap_updated', userId: activeSession.user.id, syncVersion: result.sync_version ?? null });
-        if (result.mala_completed) setShowComplete(true);
-        fetchGlobalJaapTotals().then((global) => { if (global.configured) { setGlobalTotals(global.totals); setGlobalStatus('ready'); } }).catch(() => undefined);
-        playSoftTone();
-        if ('vibrate' in navigator) navigator.vibrate?.(18);
-      } catch (error) {
-        const networkFailure = isNetworkFailureError(error);
-        if (networkFailure && targetSession) {
-          const raw = localStorage.getItem(OFFLINE_JAAP_QUEUE_KEY);
-          let existingQueue: unknown = [];
-          try { existingQueue = raw ? JSON.parse(raw) : []; } catch { existingQueue = []; }
-          const queue = enqueueCompactOfflineJaap(existingQueue, {
-            requestId: batchId,
-            userId: targetSession.user.id,
-            jaapDate: todayKey,
-            createdAt: new Date().toISOString(),
-          });
-          const pendingTotal = countPendingOfflineJaap(queue, targetSession.user.id);
-          if (!safeWriteStorage(OFFLINE_JAAP_QUEUE_KEY, JSON.stringify(queue))) {
-            setAccountMessage(language === 'gu' ? 'ડિવાઇસ સ્ટોરેજ ભરાઈ ગયું છે.' : language === 'hi' ? 'डिवाइस स्टोरेज भर गया है। कृपया स्थान खाली करें।' : 'Device storage is full. Please free space before queuing more offline Jaap.');
-            return;
-          }
-          setPendingOfflineJaap(pendingTotal);
-          const baseline = stateRef.current;
-          const next = addOneJaap(baseline);
-          safeWriteStorage(CLOUD_OFFLINE_SNAPSHOT_KEY, JSON.stringify({ userId: targetSession.user.id, state: next }));
-          stateRef.current = next;
-          setState(next);
-          if (next.totalMala > baseline.totalMala) setShowComplete(true);
-          playSoftTone();
-          if ('vibrate' in navigator) navigator.vibrate?.(18);
-          setAccountMessage(language === 'gu' ? 'જાપ આ ડિવાઇસમાં Queue થયો છે. Internet મળતાં Sync થશે.' : language === 'hi' ? 'जाप इस डिवाइस की कतार में सुरक्षित है। इंटरनेट मिलने पर सिंक होगा।' : 'Jaap is queued on this device and will sync when you are online.');
-        } else setAccountMessage(toSafeUserError(error, 'Jaap could not be saved. Please try again.'));
-      } finally { setCloudBusy(false); }
+    const tapNow = Date.now();
+    if (
+      chantInFlightRef.current ||
+      !shouldAcceptBeadTap({
+        lastTapAt: lastChantTapAtRef.current,
+        now: tapNow,
+        busy: cloudBusy,
+        ready,
+      })
+    ) {
       return;
     }
-    const baseline = stateRef.current;
-    const next = addOneJaap(baseline);
-    stateRef.current = next;
-    setState(next);
-    playSoftTone();
-    if (next.totalMala > baseline.totalMala) setShowComplete(true);
-    if ('vibrate' in navigator) navigator.vibrate?.(18);
+    chantInFlightRef.current = true;
+    lastChantTapAtRef.current = tapNow;
+    try {
+      let targetSession = session;
+      if (!targetSession && !softLaunch && isSupabaseConfigured() && navigator.onLine) {
+        setCloudBusy(true);
+        targetSession = await ensureGuestCloudSession();
+        setCloudBusy(false);
+      }
+      if (targetSession) {
+        setCloudBusy(true);
+        const batchId = crypto.randomUUID();
+        const todayKey = localDateKey();
+        try {
+          const activeSession = await getValidSession();
+          if (!activeSession) throw new Error('Your session expired. Please sign in again.');
+          if (snapshotTrackerRef.current.activeUserId !== activeSession.user.id) {
+            transitionSnapshotIdentity(snapshotTrackerRef.current, activeSession.user.id);
+          }
+          sessionRef.current = activeSession;
+          setSession(activeSession);
+          const reqCtx = beginCloudSnapshotRequest(snapshotTrackerRef.current, activeSession.user.id);
+          const result = await recordCloudJaapBatch(activeSession, { batchId, delta: 1, jaapDate: todayKey });
+          if (!commitCloudSnapshot(snapshotTrackerRef.current, {
+            userId: activeSession.user.id,
+            epoch: reqCtx?.epoch,
+            nextVersion: result.sync_version ?? null,
+          })) {
+            return;
+          }
+          const next = addOneJaap(stateRef.current);
+          const syncedDailyCounts = { ...next.dailyCounts };
+          if (result.jaap_date && typeof result.target_date_jaap === 'number') {
+            syncedDailyCounts[result.jaap_date] = result.target_date_jaap;
+          }
+          if (result.today_date && typeof result.today_jaap === 'number') {
+            syncedDailyCounts[result.today_date] = result.today_jaap;
+          }
+          const syncedState: JaapState = {
+            ...next,
+            totalJaap: result.total_jaap,
+            totalMala: result.total_mala,
+            totalJyoti: result.total_jyoti,
+            currentMalaCount: result.current_mala_count,
+            dailyCounts: syncedDailyCounts,
+            lastUpdated: result.last_synced_at ?? next.lastUpdated,
+          };
+          stateRef.current = syncedState;
+          setState(syncedState);
+          broadcastSyncEvent({ type: 'jaap_updated', userId: activeSession.user.id, syncVersion: result.sync_version ?? null });
+          if (result.mala_completed) setShowComplete(true);
+          fetchGlobalJaapTotals().then((global) => { if (global.configured) { setGlobalTotals(global.totals); setGlobalStatus('ready'); } }).catch(() => undefined);
+          playSoftTone();
+          if ('vibrate' in navigator) navigator.vibrate?.(18);
+        } catch (error) {
+          const networkFailure = isNetworkFailureError(error);
+          if (networkFailure && targetSession) {
+            const raw = localStorage.getItem(OFFLINE_JAAP_QUEUE_KEY);
+            let existingQueue: unknown = [];
+            try { existingQueue = raw ? JSON.parse(raw) : []; } catch { existingQueue = []; }
+            const queue = enqueueCompactOfflineJaap(existingQueue, {
+              requestId: batchId,
+              userId: targetSession.user.id,
+              jaapDate: todayKey,
+              createdAt: new Date().toISOString(),
+            });
+            const pendingTotal = countPendingOfflineJaap(queue, targetSession.user.id);
+            if (!safeWriteStorage(OFFLINE_JAAP_QUEUE_KEY, JSON.stringify(queue))) {
+              setAccountMessage(language === 'gu' ? 'ડિવાઇસ સ્ટોરેજ ભરાઈ ગયું છે.' : language === 'hi' ? 'डिवाइस स्टोरेज भर गया है। कृपया स्थान खाली करें।' : 'Device storage is full. Please free space before queuing more offline Jaap.');
+              return;
+            }
+            setPendingOfflineJaap(pendingTotal);
+            const baseline = stateRef.current;
+            const next = addOneJaap(baseline);
+            safeWriteStorage(CLOUD_OFFLINE_SNAPSHOT_KEY, JSON.stringify({ userId: targetSession.user.id, state: next }));
+            stateRef.current = next;
+            setState(next);
+            if (next.totalMala > baseline.totalMala) setShowComplete(true);
+            playSoftTone();
+            if ('vibrate' in navigator) navigator.vibrate?.(18);
+            setAccountMessage(language === 'gu' ? 'જાપ આ ડિવાઇસમાં Queue થયો છે. Internet મળતાં Sync થશે.' : language === 'hi' ? 'जाप इस डिवाइस की कतार में सुरक्षित है। इंटरनेट मिलने पर सिंक होगा।' : 'Jaap is queued on this device and will sync when you are online.');
+          } else setAccountMessage(toSafeUserError(error, 'Jaap could not be saved. Please try again.'));
+        } finally { setCloudBusy(false); }
+        return;
+      }
+      const baseline = stateRef.current;
+      const next = addOneJaap(baseline);
+      stateRef.current = next;
+      setState(next);
+      playSoftTone();
+      if (next.totalMala > baseline.totalMala) setShowComplete(true);
+      if ('vibrate' in navigator) navigator.vibrate?.(18);
+    } finally {
+      chantInFlightRef.current = false;
+    }
   }
 
   async function resetCurrentMala() {
@@ -1303,16 +1336,33 @@ export default function RamJyotiApp() {
       <section className="section jaap-section" id="jaap">
         <div className="section-heading"><span className="section-kicker">A MOMENT OF REMEMBRANCE</span><h2>{t.jaapTitle}</h2><p>{t.jaapText}</p></div>
         <div className="jaap-layout">
-          <div className="jaap-card">
-            <div className="card-topline"><span><span className="live-dot" />{registeredSession ? (language === 'gu' ? 'એકાઉન્ટ સાથે ક્લાઉડમાં સુરક્ષિત' : language === 'hi' ? 'खाते में सुरक्षित' : 'Saved securely to your account') : isGuestCloud ? t.guestCloud : t.guest}</span><span className="mala-label">108 · MALA</span></div>
-            <div className="mantra-medallion"><div className="medallion-inner"><Flame size={29} /><span>श्री राम</span><small>नाम स्मरण</small></div></div>
-            <p className="counter-label">{t.count}</p>
-            <div className="counter-number"><strong>{formatNumber(state.currentMalaCount, language)}</strong><span> / 108</span></div>
-            <div className="progress-track"><div className="progress-fill" style={{ width: `${progress}%` }} /></div>
-            <div className="progress-meta"><span>{formatNumber(state.currentMalaCount, language)} / 108</span><span>{formatNumber(Math.round(progress), language)}%</span></div>
-            <p className="counter-mantra">{t.mantra}</p>
-            <button className="button button-primary chant-button" onClick={chant} disabled={!ready || cloudBusy}><span className="chant-flame"><Flame size={20} /></span>{cloudBusy ? (language === 'gu' ? 'સેવ થઈ રહ્યું છે…' : language === 'hi' ? 'सहेजा जा रहा है…' : 'Saving…') : t.tap}</button>
-            <button className="reset-button" onClick={resetCurrentMala} disabled={cloudBusy}><RotateCcw size={13} />{t.reset}</button>
+          <Mala3dExperience
+            language={language}
+            currentMalaCount={state.currentMalaCount}
+            totalJaap={state.totalJaap}
+            totalMala={state.totalMala}
+            totalJyoti={state.totalJyoti}
+            disabled={!ready}
+            busy={cloudBusy}
+            formatNumber={formatNumber}
+            statusLine={
+              <>
+                <span className="live-dot" />
+                {registeredSession
+                  ? language === 'gu'
+                    ? 'એકાઉન્ટ સાથે ક્લાઉડમાં સુરક્ષિત'
+                    : language === 'hi'
+                      ? 'खाते में सुरक्षित'
+                      : 'Saved securely to your account'
+                  : isGuestCloud
+                    ? t.guestCloud
+                    : t.guest}
+              </>
+            }
+            resetLabel={t.reset}
+            onChantTap={() => void chant()}
+            onResetMala={() => void resetCurrentMala()}
+          >
             {registeredSession && pendingGuestImport && pendingGuestImport.totalJaap > 0 && (
               <button className="guest-import-action" onClick={() => void manualImportSavedGuestJaap()} disabled={cloudBusy}>
                 {language === 'gu'
@@ -1323,7 +1373,7 @@ export default function RamJyotiApp() {
               </button>
             )}
             {session && (!isOnline || pendingOfflineJaap > 0) && <div className="offline-jaap-status" role="status"><span className={isOnline ? 'online-dot' : 'offline-dot'} />{language === 'gu' ? `${pendingOfflineJaap} જાપ Sync માટે બાકી · ${isOnline ? 'Online' : 'Offline'}` : language === 'hi' ? `${pendingOfflineJaap} जाप सिंक के लिए बाकी · ${isOnline ? 'ऑनलाइन' : 'ऑफलाइन'}` : `${pendingOfflineJaap} Jaap pending sync · ${isOnline ? 'Online' : 'Offline'}`}</div>}
-          </div>
+          </Mala3dExperience>
           <aside className="jaap-aside">
             <figure className="aside-card hanuman-card">
               <div className="devotional-frame hanuman-frame">

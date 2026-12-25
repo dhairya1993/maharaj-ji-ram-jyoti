@@ -150,3 +150,32 @@
 .transfer-preview-note{margin:0 0 16px;padding:9px 12px;border-radius:10px;background:#f4ecdc;color:var(--gold-deep);font:12px/1.5 Arial,sans-serif}
 .transfer-actions{display:grid;gap:9px;justify-items:stretch}
 @media(max-width:440px){.transfer-compare-grid{grid-template-columns:1fr}}
+
+/* Interactive 3D & Accessible Fallback Mala Stage */
+.mala-experience-card{overflow:hidden}
+.mala-topline-right{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.mala-mode-toggle{border:1px solid #dfd3ba;background:#faf5e8;color:var(--forest);border-radius:999px;padding:4px 10px;font:11px Arial,sans-serif;line-height:1.2;transition:background .18s,border-color .18s}
+.mala-mode-toggle:hover{background:#f3e7cf;border-color:#c99b52}
+.mala-stage{position:relative;width:100%;max-width:340px;height:clamp(248px,58vw,312px);margin:14px auto 10px;border-radius:20px;border:1px solid #ebe2d2;background:radial-gradient(ellipse at 50% 42%,#fffdf7 0%,#f5efe1 58%,#ece3cf 100%);display:grid;place-items:center;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 10px 28px rgba(32,55,45,.07);transition:transform .16s ease,box-shadow .2s ease}
+.mala-stage:hover:not(.is-disabled){box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 14px 32px rgba(24,55,47,.12)}
+.mala-stage:active:not(.is-disabled){transform:scale(.992)}
+.mala-stage.is-disabled{cursor:not-allowed;opacity:.7}
+.mala-stage-glow{position:absolute;inset:14%;border-radius:50%;background:radial-gradient(circle,rgba(201,155,82,.16),rgba(24,55,47,0) 70%);pointer-events:none}
+.mala-3d-canvas-host{position:absolute;inset:0;z-index:1;overflow:hidden}
+.mala-3d-canvas{width:100%!important;height:100%!important;display:block;touch-action:manipulation;cursor:pointer}
+.mala-3d-loading{width:140px;height:140px;border-radius:50%;border:2px solid rgba(201,155,82,.25);background:radial-gradient(circle,#fff9eb,#f2e8d4);opacity:.7}
+.mala-svg-fallback{position:relative;z-index:1;width:100%;height:100%;max-width:308px;display:block}
+.mala-svg-thumb{transition:transform .26s cubic-bezier(.22,1,.36,1);transform-origin:156px 76px}
+.mala-stage:active:not(.is-disabled) .mala-svg-thumb{transform:translate(-3px,4px) rotate(-6deg)}
+.mala-svg-fallback.is-reduced .mala-svg-thumb{transition:none}
+.mala-bead-badge{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);z-index:2;display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:rgba(255,253,248,.92);border:1px solid #dfd3ba;color:var(--forest);font:11px/1.2 Arial,sans-serif;white-space:nowrap;max-width:calc(100% - 20px);overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 12px rgba(16,39,32,.08)}
+.mala-bead-badge svg{color:var(--gold-deep);flex:none}
+.mala-fallback-note{margin:2px 0 4px;font:11px/1.4 Arial,sans-serif;color:var(--muted)}
+.mala-stage-hint{margin:4px 0 8px;font:12px/1.5 Arial,sans-serif;color:var(--muted)}
+.mala-metrics-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0 6px}
+.mala-metric-pill{padding:9px 6px;border-radius:11px;border:1px solid var(--line);background:#faf7ef;display:grid;gap:3px;min-width:0}
+.mala-metric-pill small{font:10px/1.2 Arial,sans-serif;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.mala-metric-pill strong{font:16px/1.2 Georgia,serif;color:var(--forest)}
+.mala-mantra-script{margin:10px 0 2px;font-size:clamp(18px,4.5vw,22px);color:var(--forest)}
+.mala-mantra-sub{margin:0 0 14px;font:12px/1.4 Arial,sans-serif;color:var(--gold-text);letter-spacing:.3px}
+@media(max-width:380px){.mala-stage{height:236px}.mala-metrics-row{gap:6px}.mala-metric-pill{padding:7px 4px}.mala-metric-pill strong{font-size:14px}}
