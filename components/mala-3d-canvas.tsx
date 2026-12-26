@@ -2,7 +2,21 @@
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { computeMalaBeadLayout, TOTAL_MALA_BEADS } from '../lib/mala-display';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { TOTAL_MALA_BEADS } from '../lib/mala-display';
+import {
+  computeNormalizedWristToPalmMatrix,
+  createAnatomicalHandPbrTextures,
+  createBraidedCordTexture,
+  createDaylightStudioEnvironment,
+  createRudrakshaPbrTextures,
+  createSculptedRudrakshaGeometry,
+  extractAnatomicalHandRig,
+  resolveMalaAssetSelection,
+  weldAndPrepareSkinnedHand,
+  type AnatomicalHandRig,
+  type FingerChain,
+} from '../lib/hand-pbr';
 
 type Mala3dCanvasProps = {
   activeBeadIndex: number;
@@ -10,9 +24,48 @@ type Mala3dCanvasProps = {
   onContextLostFallback: () => void;
 };
 
-/**
- * Clamp value cleanly into [0, 1].
- */
+type QualityProfile = {
+  tier: 'desktop' | 'mobile';
+  subdivideHand: boolean;
+  skinTexSize: number;
+  rudraTexSize: number;
+  beadSegW: number;
+  beadSegH: number;
+  shadowMapSize: number;
+  maxDpr: number;
+};
+
+function detectQualityProfile(): QualityProfile {
+  const width = typeof window !== 'undefined' ? window.innerWidth : 1280;
+  const mem =
+    typeof navigator !== 'undefined' && 'deviceMemory' in navigator
+      ? Number((navigator as { deviceMemory?: number }).deviceMemory ?? 8)
+      : 8;
+  const isMobile = width < 768 || (Number.isFinite(mem) && mem < 4);
+  if (isMobile) {
+    return {
+      tier: 'mobile',
+      subdivideHand: false,
+      skinTexSize: 1024,
+      rudraTexSize: 512,
+      beadSegW: 24,
+      beadSegH: 18,
+      shadowMapSize: 512,
+      maxDpr: 1.5,
+    };
+  }
+  return {
+    tier: 'desktop',
+    subdivideHand: true,
+    skinTexSize: 2048,
+    rudraTexSize: 1024,
+    beadSegW: 36,
+    beadSegH: 26,
+    shadowMapSize: 1024,
+    maxDpr: 2.0,
+  };
+}
+
 function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
 }
@@ -23,440 +76,92 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 }
 
 /**
- * Procedural organic dermal micro-texture with fine skin grain & natural tone variation.
+ * Applies local XYZ Euler offsets cleanly atop preserved anatomical rest quaternions.
+ * For `anatomical-hand.glb`: negative Z bends into palm; X spreads laterally.
  */
-function createNaturalSkinMaps() {
-  const colorCanvas = document.createElement('canvas');
-  colorCanvas.width = 256;
-  colorCanvas.height = 256;
-  const cctx = colorCanvas.getContext('2d');
-
-  const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = 256;
-  bumpCanvas.height = 256;
-  const bctx = bumpCanvas.getContext('2d');
-
-  if (cctx) {
-    const grad = cctx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, '#dfb69b');
-    grad.addColorStop(0.55, '#d6a98c');
-    grad.addColorStop(1, '#ca9b7e');
-    cctx.fillStyle = grad;
-    cctx.fillRect(0, 0, 256, 256);
-
-    // Delicate organic skin pores & warm-rose capillary undertones
-    for (let i = 0; i < 950; i += 1) {
-      const x = (i * 79 + ((i * 13) % 31)) % 256;
-      const y = (i * 53 + ((i * 7) % 19)) % 256;
-      cctx.fillStyle = i % 3 === 0 ? 'rgba(248, 224, 206, 0.09)' : 'rgba(146, 86, 62, 0.05)';
-      cctx.fillRect(x, y, 2, 1);
-    }
-
-    // Subtle joint skin fold lines along horizontal knuckle bands
-    const creaseBands = [0.34, 0.66];
-    for (const band of creaseBands) {
-      const cy = band * 256;
-      for (let k = -1; k <= 1; k += 1) {
-        cctx.strokeStyle = 'rgba(130, 74, 52, 0.14)';
-        cctx.lineWidth = 1.2;
-        cctx.beginPath();
-        for (let x = 0; x <= 256; x += 16) {
-          const yOff = cy + k * 4.5 + Math.sin((x / 256) * Math.PI * 2) * 1.4;
-          if (x === 0) cctx.moveTo(x, yOff);
-          else cctx.lineTo(x, yOff);
-        }
-        cctx.stroke();
-      }
-    }
-  }
-
-  if (bctx) {
-    bctx.fillStyle = '#808080';
-    bctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1200; i += 1) {
-      const x = (i * 67) % 256;
-      const y = (i * 101) % 256;
-      bctx.fillStyle = i % 2 === 0 ? 'rgba(210,210,210,0.20)' : 'rgba(65,65,65,0.20)';
-      bctx.fillRect(x, y, 1.5, 1.5);
-    }
-    const creaseBands = [0.34, 0.66];
-    for (const band of creaseBands) {
-      const cy = band * 256;
-      for (let k = -1; k <= 1; k += 1) {
-        bctx.strokeStyle = 'rgba(42, 42, 42, 0.42)';
-        bctx.lineWidth = 1.4;
-        bctx.beginPath();
-        for (let x = 0; x <= 256; x += 16) {
-          const yOff = cy + k * 4.5 + Math.sin((x / 256) * Math.PI * 2) * 1.4;
-          if (x === 0) bctx.moveTo(x, yOff);
-          else bctx.lineTo(x, yOff);
-        }
-        bctx.stroke();
-      }
-    }
-  }
-
-  const colorMap = new THREE.CanvasTexture(colorCanvas);
-  colorMap.colorSpace = THREE.SRGBColorSpace;
-  colorMap.wrapS = THREE.RepeatWrapping;
-  colorMap.wrapT = THREE.ClampToEdgeWrapping;
-
-  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  bumpMap.wrapS = THREE.RepeatWrapping;
-  bumpMap.wrapT = THREE.ClampToEdgeWrapping;
-
-  return { colorMap, bumpMap };
+function applyBoneOffset(
+  bone: THREE.Object3D | undefined,
+  rest: THREE.Quaternion | undefined,
+  rx: number,
+  ry: number,
+  rz: number,
+  scratchQuat: THREE.Quaternion,
+  scratchEuler: THREE.Euler
+) {
+  if (!bone || !rest) return;
+  scratchEuler.set(rx, ry, rz, 'XYZ');
+  scratchQuat.setFromEuler(scratchEuler);
+  bone.quaternion.copy(rest).multiply(scratchQuat);
 }
 
-/**
- * Procedural natural 5-mukhi Rudraksha wood & cleft texture (warm reddish-umber brown, not artificial black/gold).
- */
-function createRudrakshaTextures() {
-  const colorCanvas = document.createElement('canvas');
-  colorCanvas.width = 192;
-  colorCanvas.height = 192;
-  const ctx = colorCanvas.getContext('2d');
-
-  const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = 192;
-  bumpCanvas.height = 192;
-  const bctx = bumpCanvas.getContext('2d');
-
-  if (ctx && bctx) {
-    ctx.fillStyle = '#8b4e2b';
-    ctx.fillRect(0, 0, 192, 192);
-    bctx.fillStyle = '#909090';
-    bctx.fillRect(0, 0, 192, 192);
-
-    // Five natural longitudinal Rudraksha mukhi clefts + fine woody tubercles
-    for (let m = 0; m < 5; m += 1) {
-      const cx = ((m + 0.5) / 5) * 192;
-      ctx.strokeStyle = 'rgba(42, 18, 8, 0.72)';
-      ctx.lineWidth = 4.2;
-      ctx.beginPath();
-      bctx.strokeStyle = 'rgba(18, 18, 18, 0.85)';
-      bctx.lineWidth = 5.0;
-      bctx.beginPath();
-      for (let y = 0; y <= 192; y += 12) {
-        const x = cx + Math.sin((y / 192) * Math.PI * 5 + m * 1.7) * 3.2;
-        if (y === 0) {
-          ctx.moveTo(x, y);
-          bctx.moveTo(x, y);
-        } else {
-          ctx.lineTo(x, y);
-          bctx.lineTo(x, y);
-        }
-      }
-      ctx.stroke();
-      bctx.stroke();
-    }
-
-    // Natural organic wood ridges & pale highlight flecks between clefts
-    for (let i = 0; i < 650; i += 1) {
-      const px = (i * 47 + ((i * 11) % 23)) % 192;
-      const py = (i * 83 + ((i * 17) % 29)) % 192;
-      const isHighlight = i % 3 === 0;
-      ctx.fillStyle = isHighlight ? 'rgba(196, 134, 86, 0.30)' : 'rgba(48, 22, 10, 0.28)';
-      ctx.fillRect(px, py, isHighlight ? 2.5 : 2, isHighlight ? 2.5 : 3);
-      bctx.fillStyle = isHighlight ? 'rgba(235, 235, 235, 0.40)' : 'rgba(38, 38, 38, 0.36)';
-      bctx.fillRect(px, py, 2.2, 2.2);
-    }
-  }
-
-  const colorMap = new THREE.CanvasTexture(colorCanvas);
-  colorMap.colorSpace = THREE.SRGBColorSpace;
-  colorMap.wrapS = THREE.RepeatWrapping;
-  colorMap.wrapT = THREE.RepeatWrapping;
-
-  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  bumpMap.wrapS = THREE.RepeatWrapping;
-  bumpMap.wrapT = THREE.RepeatWrapping;
-
-  return { colorMap, bumpMap };
+function applyChainPose(
+  chain: FingerChain,
+  prox: [number, number, number],
+  inter: [number, number, number],
+  dist: [number, number, number],
+  q: THREE.Quaternion,
+  e: THREE.Euler
+) {
+  applyBoneOffset(chain.proximal, chain.restProximal, prox[0], prox[1], prox[2], q, e);
+  applyBoneOffset(chain.intermediate, chain.restIntermediate, inter[0], inter[1], inter[2], q, e);
+  applyBoneOffset(chain.distal, chain.restDistal, dist[0], dist[1], dist[2], q, e);
 }
 
-/**
- * Create a sculpted 5-mukhi Rudraksha bead BufferGeometry with organic cleft ripples.
- */
-function createRudrakshaBeadGeometry(radius = 0.066): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(radius, 22, 16);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i += 1) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const rXZ = Math.hypot(x, z);
-    if (rXZ > 0.0001) {
-      const phi = Math.atan2(z, x);
-      const lat = Math.atan2(y, rXZ); // -PI/2 .. PI/2
-      const equatorMask = Math.cos(lat);
-      // Five natural vertical lobes with slight organic irregularity
-      const cleft = Math.cos(5 * phi) * 0.065 + Math.cos(10 * phi + y * 24) * 0.018;
-      const radialMod = 1 + cleft * equatorMask;
-      // Slightly oblate prayer bead profile + tiny cord dimple near poles
-      const poleFlatten = 0.90 - 0.05 * (1 - equatorMask);
-      pos.setXYZ(i, x * radialMod, y * poleFlatten, z * radialMod);
-    }
+function closestPointOnSegment(
+  p: THREE.Vector3,
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  out: THREE.Vector3
+): THREE.Vector3 {
+  const abX = b.x - a.x;
+  const abY = b.y - a.y;
+  const abZ = b.z - a.z;
+  const lenSq = abX * abX + abY * abY + abZ * abZ;
+  if (lenSq <= 1e-8) {
+    return out.copy(a);
   }
-  geo.computeVertexNormals();
-  return geo;
+  const t = Math.max(
+    0,
+    Math.min(1, ((p.x - a.x) * abX + (p.y - a.y) * abY + (p.z - a.z) * abZ) / lenSq)
+  );
+  return out.set(a.x + abX * t, a.y + abY * t, a.z + abZ * t);
 }
 
-/**
- * Build a continuous, anatomically sculpted seamless forearm -> wrist -> palm -> knuckle bridge geometry
- * with natural palmar hollow, thenar eminence pad, hypothenar pad, and soft vertex-color shading.
- */
-function createSculptedPalmGeometry(): THREE.BufferGeometry {
-  const stacks = 28;
-  const slices = 36;
-  const positions: number[] = [];
-  const colors: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  const baseTone = new THREE.Color('#ffffff');
-  const palmBlush = new THREE.Color('#f0cfc2'); // subtle natural palmar/thenar tone
-  const shadowCrease = new THREE.Color('#e3c8ba');
-
-  for (let iy = 0; iy <= stacks; iy += 1) {
-    const v = iy / stacks; // 0 = wrist/forearm base, 1 = MCP knuckle ridge
-    const y = -1.08 + v * 1.62; // spans [-1.08 .. +0.54]
-
-    // Smooth wrist-to-palm flare curve
-    const wristToPalm = smoothstep(0.16, 0.56, v);
-    const knuckleTaper = 1 - 0.16 * smoothstep(0.84, 1.0, v);
-    const topCapClose = smoothstep(0.95, 1.0, v);
-
-    // Cross-sectional half-width (x) and half-thickness (z)
-    const widthProfile = (0.31 + 0.30 * wristToPalm) * knuckleTaper * (1 - 0.72 * topCapClose);
-    const depthProfile = (0.24 + 0.03 * Math.sin(v * Math.PI)) * (1 - 0.45 * smoothstep(0.62, 1.0, v)) * (1 - 0.72 * topCapClose);
-
-    // Natural center shift as forearm transitions into radial-ulnar palm
-    const centerX = 0.24 * (1 - smoothstep(0.0, 0.48, v)) + 0.02 * Math.sin(v * Math.PI);
-    const centerZ = -0.05 * (1 - smoothstep(0.0, 0.55, v));
-
-    // Gentle arch along dorsal knuckle crest (index side radial -x higher than pinky side +x)
-    const knuckleSlant = smoothstep(0.55, 1.0, v);
-
-    for (let ix = 0; ix <= slices; ix += 1) {
-      const u = ix / slices;
-      const angle = u * Math.PI * 2;
-      const cosA = Math.cos(angle); // -1 radial (thumb side), +1 ulnar (pinky side)
-      const sinA = Math.sin(angle); // +1 palm/volar (+Z), -1 dorsal (-Z)
-
-      // Trapezoidal dorsal flatness + slightly rounded sides
-      const squircle = 1 / Math.pow(Math.pow(Math.abs(cosA), 2.4) + Math.pow(Math.abs(sinA), 2.4), 1 / 2.4);
-      let x = centerX + cosA * squircle * widthProfile * 0.86;
-      let z = centerZ + sinA * squircle * depthProfile * 0.86;
-
-      // Sculpt anatomical right-hand landmarks on volar (+Z) side:
-      const palmMask = wristToPalm * (1 - smoothstep(0.86, 1.0, v));
-      const volarWeight = Math.max(0, sinA);
-
-      // 1. Thenar eminence cushion at radial/thumb base (-x, +z, lower-mid palm)
-      const thenarFactor =
-        Math.exp(-Math.pow((cosA + 0.56) / 0.52, 2)) *
-        Math.exp(-Math.pow((v - 0.46) / 0.22, 2)) *
-        volarWeight;
-      z += thenarFactor * 0.14;
-      x -= thenarFactor * 0.06;
-
-      // 2. Hypothenar cushion along outer ulnar edge (+x, +z)
-      const hypothenarFactor =
-        Math.exp(-Math.pow((cosA - 0.62) / 0.48, 2)) *
-        Math.exp(-Math.pow((v - 0.52) / 0.26, 2)) *
-        volarWeight;
-      z += hypothenarFactor * 0.09;
-
-      // 3. Natural hollow in middle of cupped palm
-      const hollowFactor =
-        Math.exp(-Math.pow(cosA / 0.48, 2)) *
-        Math.exp(-Math.pow((v - 0.64) / 0.18, 2)) *
-        volarWeight;
-      z -= hollowFactor * 0.065;
-
-      // 4. Dorsal gentle cupping curve (-z) & subtle wrist tendon narrowing
-      const dorsalArch = Math.max(0, -sinA) * palmMask * (1 - cosA * cosA * 0.5);
-      z -= dorsalArch * 0.035;
-
-      // Gentle radial-ulnar tilt toward MCP knuckles (pinky side dips down naturally)
-      const yFinal = y + (knuckleSlant * (-cosA * 0.085)) - (v === 1 ? 0.03 : 0);
-
-      positions.push(x, yFinal, z);
-      uvs.push(u * 2, v * 1.4);
-
-      const c = baseTone.clone();
-      if (volarWeight > 0.2) {
-        c.lerp(palmBlush, 0.35 * volarWeight * palmMask);
-      }
-      if (hollowFactor > 0.25) {
-        c.lerp(shadowCrease, 0.45 * hollowFactor);
-      }
-      colors.push(c.r, c.g, c.b);
-    }
-  }
-
-  const rowLen = slices + 1;
-  for (let iy = 0; iy < stacks; iy += 1) {
-    for (let ix = 0; ix < slices; ix += 1) {
-      const a = iy * rowLen + ix;
-      const b = a + 1;
-      const c = a + rowLen;
-      const d = c + 1;
-      indices.push(a, c, b);
-      indices.push(b, c, d);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-type SkinnedFingerSpec = {
-  totalLength: number;
-  baseRadius: number;
-  tipRadius: number;
-  jointFractions: [number, number]; // PIP and DIP normalized positions along length
-  nailLengthFraction?: number;
+type CapsuleObstacle = {
+  a: THREE.Vector3;
+  b: THREE.Vector3;
+  minRadius: number;
 };
 
-/**
- * Create a continuous, seamless skinned human finger (0..totalLength along +Y)
- * bound smoothly to 3 bones (`root -> mid -> tip`) plus an anatomically seated nail plate!
- */
-function createSkinnedFinger(
-  spec: SkinnedFingerSpec,
-  skinMat: THREE.Material,
-  nailMat: THREE.Material
+function enforceClearance(
+  point: THREE.Vector3,
+  spheres: Array<{ center: THREE.Vector3; minRadius: number }>,
+  capsules: CapsuleObstacle[],
+  fallbackDir: THREE.Vector3
 ) {
-  const { totalLength, baseRadius, tipRadius, jointFractions, nailLengthFraction = 0.2 } = spec;
-  const [j1, j2] = jointFractions;
-
-  const stacks = 24;
-  const slices = 18;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const colors: number[] = [];
-  const skinIndices: number[] = [];
-  const skinWeights: number[] = [];
-  const indices: number[] = [];
-
-  const neutralCol = new THREE.Color('#ffffff');
-  const tipBlushCol = new THREE.Color('#eec6b6');
-  const creaseCol = new THREE.Color('#e2c0af');
-
-  for (let iy = 0; iy <= stacks; iy += 1) {
-    const v = iy / stacks; // 0 = knuckle base, 1 = fingertip dome
-    const y = v * totalLength;
-
-    // Taper from base knuckle down to fingertip, smoothly doming at end
-    const domeCap = v > 0.92 ? Math.cos(((v - 0.92) / 0.08) * (Math.PI * 0.48)) : 1;
-    let r = (baseRadius + (tipRadius - baseRadius) * smoothstep(0.05, 0.92, v)) * domeCap;
-
-    // Subtle organic joint fullness around MCP base and PIP/DIP knuckles + palmar finger pads
-    const pipBump = Math.exp(-Math.pow((v - j1) / 0.065, 2));
-    const dipBump = Math.exp(-Math.pow((v - j2) / 0.06, 2));
-    r *= 1 + pipBump * 0.065 + dipBump * 0.05;
-
-    // Smooth bone weights across 3 phalanges
-    const w0 = 1 - smoothstep(j1 - 0.08, j1 + 0.08, v);
-    const w2 = smoothstep(j2 - 0.08, j2 + 0.08, v);
-    const w1 = Math.max(0, 1 - w0 - w2);
-    const wSum = w0 + w1 + w2 || 1;
-
-    for (let ix = 0; ix <= slices; ix += 1) {
-      const u = ix / slices;
-      const angle = u * Math.PI * 2;
-      const cosA = Math.cos(angle);
-      const sinA = Math.sin(angle); // +1 volar pad, -1 dorsal nail side
-
-      // Slightly wider laterally than dorso-ventrally + flat dorsal nail bed near tip
-      let rx = cosA * r * 1.02;
-      let rz = sinA * r * 0.90;
-      if (sinA > 0) {
-        // Gentle fleshy phalanx pad swell between joints
-        const padSwell =
-          Math.exp(-Math.pow((v - j1 * 0.5) / 0.16, 2)) * 0.09 +
-          Math.exp(-Math.pow((v - (j1 + j2) * 0.5) / 0.13, 2)) * 0.08 +
-          Math.exp(-Math.pow((v - (j2 + 0.95) * 0.5) / 0.11, 2)) * 0.10;
-        rz += sinA * r * padSwell;
-      } else if (v > 1 - nailLengthFraction * 1.15) {
-        // Slight dorsal flattening for natural nail bed
-        rz *= 0.84;
+  const delta = new THREE.Vector3();
+  const closest = new THREE.Vector3();
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (const obs of spheres) {
+      delta.subVectors(point, obs.center);
+      const len = delta.length();
+      if (len < obs.minRadius) {
+        if (len > 0.001) delta.normalize();
+        else delta.copy(fallbackDir).normalize();
+        point.copy(obs.center).addScaledVector(delta, obs.minRadius);
       }
-      rx += 0;
-
-      positions.push(rx, y, rz);
-      uvs.push(u, v * 1.2);
-
-      const c = neutralCol.clone();
-      const tipWeight = smoothstep(0.75, 1.0, v);
-      if (tipWeight > 0) c.lerp(tipBlushCol, tipWeight * 0.35);
-      if ((pipBump > 0.5 || dipBump > 0.5) && sinA > 0.25) {
-        c.lerp(creaseCol, 0.25);
+    }
+    for (const cap of capsules) {
+      closestPointOnSegment(point, cap.a, cap.b, closest);
+      delta.subVectors(point, closest);
+      const len = delta.length();
+      if (len < cap.minRadius) {
+        if (len > 0.001) delta.normalize();
+        else delta.copy(fallbackDir).normalize();
+        point.copy(closest).addScaledVector(delta, cap.minRadius);
       }
-      colors.push(c.r, c.g, c.b);
-
-      skinIndices.push(0, 1, 2, 0);
-      skinWeights.push(w0 / wSum, w1 / wSum, w2 / wSum, 0);
     }
   }
-
-  const rowLen = slices + 1;
-  for (let iy = 0; iy < stacks; iy += 1) {
-    for (let ix = 0; ix < slices; ix += 1) {
-      const a = iy * rowLen + ix;
-      const b = a + 1;
-      const c = a + rowLen;
-      const d = c + 1;
-      indices.push(a, c, b);
-      indices.push(b, c, d);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
-  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-
-  const bone0 = new THREE.Bone();
-  bone0.position.set(0, 0, 0);
-
-  const bone1 = new THREE.Bone();
-  bone1.position.set(0, totalLength * j1, 0);
-  bone0.add(bone1);
-
-  const bone2 = new THREE.Bone();
-  bone2.position.set(0, totalLength * (j2 - j1), 0);
-  bone1.add(bone2);
-
-  const mesh = new THREE.SkinnedMesh(geo, skinMat);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.add(bone0);
-  const skeleton = new THREE.Skeleton([bone0, bone1, bone2]);
-  mesh.bind(skeleton);
-
-  // Anatomically seated convex fingernail attached smoothly on dorsal (-Z) distal bone
-  const nailLen = totalLength * nailLengthFraction * 0.78;
-  const nailWidth = tipRadius * 0.82;
-  const nailGeo = new THREE.SphereGeometry(nailWidth, 12, 10, 0, Math.PI, 0, Math.PI);
-  nailGeo.scale(0.86, nailLen / nailWidth, 0.24);
-  const nailMesh = new THREE.Mesh(nailGeo, nailMat);
-  nailMesh.position.set(0, totalLength * (1 - j2) - nailLen * 0.72, -tipRadius * 0.74);
-  nailMesh.rotation.y = Math.PI; // convex surface faces dorsal (-Z)
-  bone2.add(nailMesh);
-
-  return { mesh, geo, nailGeo, skeleton, bone0, bone1, bone2 };
 }
 
 export default function Mala3dCanvas({
@@ -465,9 +170,9 @@ export default function Mala3dCanvas({
   onContextLostFallback,
 }: Mala3dCanvasProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const targetOffsetRef = useRef<number>(activeBeadIndex);
-  const visualOffsetRef = useRef<number>(activeBeadIndex);
-  const tapAnimProgressRef = useRef<number>(1);
+  const committedBeadRef = useRef<number>(activeBeadIndex);
+  const prevCommittedBeadRef = useRef<number>(activeBeadIndex);
+  const animProgressRef = useRef<number>(1);
   const pointerTiltRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const wakeRenderRef = useRef<(() => void) | null>(null);
   const onFallbackRef = useRef(onContextLostFallback);
@@ -477,21 +182,18 @@ export default function Mala3dCanvas({
   }, [onContextLostFallback]);
 
   useEffect(() => {
-    const current = visualOffsetRef.current;
-    const prevMod = ((current % TOTAL_MALA_BEADS) + TOTAL_MALA_BEADS) % TOTAL_MALA_BEADS;
-    let delta = activeBeadIndex - prevMod;
-    if (delta < -TOTAL_MALA_BEADS / 2) {
-      delta += TOTAL_MALA_BEADS;
-    } else if (delta > TOTAL_MALA_BEADS / 2) {
-      delta -= TOTAL_MALA_BEADS;
+    if (activeBeadIndex !== committedBeadRef.current) {
+      prevCommittedBeadRef.current = committedBeadRef.current;
+      committedBeadRef.current = activeBeadIndex;
+      animProgressRef.current = 0;
+      wakeRenderRef.current?.();
     }
-    targetOffsetRef.current = current + delta;
-    wakeRenderRef.current?.();
   }, [activeBeadIndex]);
 
   useEffect(() => {
-    if (tapSequence > 0) {
-      tapAnimProgressRef.current = 0;
+    if (tapSequence > 0 && animProgressRef.current >= 1) {
+      prevCommittedBeadRef.current = committedBeadRef.current;
+      animProgressRef.current = 0;
       wakeRenderRef.current?.();
     }
   }, [tapSequence]);
@@ -499,6 +201,16 @@ export default function Mala3dCanvas({
   useEffect(() => {
     const container = hostRef.current;
     if (!container) return undefined;
+
+    const quality = detectQualityProfile();
+    const assetSelection = resolveMalaAssetSelection(
+      quality.tier,
+      typeof window !== 'undefined' ? window.location.search : ''
+    );
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let renderer: THREE.WebGLRenderer | null = null;
     try {
@@ -515,7 +227,9 @@ export default function Mala3dCanvas({
     const canvas = renderer.domElement;
     canvas.className = 'mala-3d-canvas';
     canvas.setAttribute('aria-hidden', 'true');
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    canvas.setAttribute('data-quality-tier', quality.tier);
+    canvas.setAttribute('data-asset-profile', assetSelection.profile);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.maxDpr));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -530,304 +244,691 @@ export default function Mala3dCanvas({
     };
 
     const scene = new THREE.Scene();
-    // Calmer, natural 3/4 prayer posture framing without distortion
-    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 30);
-    camera.position.set(-0.18, 0.12, 6.25);
-    camera.lookAt(0.02, -0.26, 0);
+    const envMap = track(createDaylightStudioEnvironment(renderer));
+    scene.environment = envMap;
+    scene.environmentIntensity = 0.34;
 
-    // Balanced morning daylight lighting (avoids yellow/golden cast)
-    const hemi = new THREE.HemisphereLight('#fcfbfa', '#dcd8d2', 1.18);
+    const camera = new THREE.PerspectiveCamera(30, 1, 0.08, 25);
+    camera.position.set(0.12, -0.04, 4.72);
+    camera.lookAt(-0.08, -0.22, 0.0);
+
+    // Optional read-only macro camera presets via `?malaView=` for visual inspection
+    const cameraViewMode =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('malaView') || 'default'
+        : 'default';
+
+    // Sculptural morning daylight (45-deg side-top key creates genuine knuckle & thumb-web relief)
+    const hemi = new THREE.HemisphereLight('#fcfbfa', '#d5cfc7', 0.48);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#fffdf8', 1.38);
-    keyLight.position.set(2.4, 3.6, 4.6);
+    const keyLight = new THREE.DirectionalLight('#fffcf7', 1.72);
+    keyLight.position.set(-2.6, 3.3, 2.5);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(512, 512);
-    keyLight.shadow.bias = -0.001;
-    keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 12;
+    keyLight.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.normalBias = 0.015;
+    keyLight.shadow.radius = 5.5;
+    keyLight.shadow.camera.near = 0.8;
+    keyLight.shadow.camera.far = 10;
+    keyLight.shadow.camera.left = -2.2;
+    keyLight.shadow.camera.right = 2.2;
+    keyLight.shadow.camera.top = 2.4;
+    keyLight.shadow.camera.bottom = -2.4;
     scene.add(keyLight);
 
-    const skyFill = new THREE.DirectionalLight('#eef4f7', 0.85);
-    skyFill.position.set(-3.4, 1.1, 3.0);
+    const skyFill = new THREE.DirectionalLight('#edf3f9', 0.46);
+    skyFill.position.set(2.8, 1.4, 2.2);
     scene.add(skyFill);
 
-    const rimLight = new THREE.DirectionalLight('#faf6f0', 0.52);
-    rimLight.position.set(-1.6, 2.2, -3.2);
+    const rimLight = new THREE.DirectionalLight('#faf8f4', 0.48);
+    rimLight.position.set(1.2, 2.0, -2.8);
     scene.add(rimLight);
 
-    // Soft cast shadow plane behind hand & beads
-    const backdropGeo = track(new THREE.PlaneGeometry(6.5, 6.5));
-    const backdropMat = track(
-      new THREE.ShadowMaterial({
-        opacity: 0.10,
-      })
-    );
+    const backdropGeo = track(new THREE.PlaneGeometry(7.0, 7.0));
+    const backdropMat = track(new THREE.ShadowMaterial({ opacity: 0.045 }));
     const backdrop = new THREE.Mesh(backdropGeo, backdropMat);
-    backdrop.position.set(0, -0.2, -1.25);
+    backdrop.position.set(0, -0.22, -1.10);
     backdrop.receiveShadow = true;
     scene.add(backdrop);
 
     const stageGroup = new THREE.Group();
     scene.add(stageGroup);
 
-    // Natural skin material with velvety scattering sheen (`MeshPhysicalMaterial`)
-    const skinMaps = createNaturalSkinMaps();
-    track(skinMaps.colorMap);
-    track(skinMaps.bumpMap);
-
-    const skinMat = track(
-      new THREE.MeshPhysicalMaterial({
-        color: '#dfbaa1',
-        map: skinMaps.colorMap,
-        bumpMap: skinMaps.bumpMap,
-        bumpScale: 0.006,
-        vertexColors: true,
-        roughness: 0.66,
-        metalness: 0.0,
-        sheen: 0.52,
-        sheenRoughness: 0.65,
-        sheenColor: new THREE.Color('#f7ded0'),
-      })
+    const handPoseGroup = new THREE.Group();
+    handPoseGroup.position.set(0.0, -0.62, -0.02);
+    // Natural radial 3/4 view showing true right-hand Japa Mudra cleanly inside stage without top clipping
+    handPoseGroup.rotation.set(
+      0.08,
+      assetSelection.profile === 'photorealistic' ? -0.68 : -0.78,
+      0.08
     );
+    handPoseGroup.scale.setScalar(assetSelection.profile === 'photorealistic' ? 7.6 : 8.4);
+    stageGroup.add(handPoseGroup);
 
-    const nailMat = track(
-      new THREE.MeshPhysicalMaterial({
-        color: '#e5c1ad',
-        roughness: 0.46,
-        metalness: 0.0,
-        clearcoat: 0.12,
-        clearcoatRoughness: 0.55,
-      })
-    );
-
-    const sleeveMat = track(
-      new THREE.MeshStandardMaterial({
-        color: '#f2efe9',
-        roughness: 0.92,
-        metalness: 0.0,
-      })
-    );
-
-    // Right human hand posed calmly in natural 3/4 traditional Japa mudra
-    const handGroup = new THREE.Group();
-    handGroup.position.set(0.24, 0.40, -0.06);
-    handGroup.rotation.set(0.16, -0.32, 0.08);
-    handGroup.scale.setScalar(0.90);
-    stageGroup.add(handGroup);
-
-    const palmGeo = track(createSculptedPalmGeometry());
-    const palmMesh = new THREE.Mesh(palmGeo, skinMat);
-    palmMesh.castShadow = true;
-    palmMesh.receiveShadow = true;
-    handGroup.add(palmMesh);
-
-    // Soft natural cream khadi sleeve drape cleanly framing forearm exit
-    const sleeveGeo = track(new THREE.CylinderGeometry(0.33, 0.39, 0.42, 24, 1, false));
-    const sleeveMesh = new THREE.Mesh(sleeveGeo, sleeveMat);
-    sleeveMesh.position.set(0.24, -1.06, -0.05);
-    sleeveMesh.rotation.z = 0.04;
-    sleeveMesh.castShadow = true;
-    sleeveMesh.receiveShadow = true;
-    handGroup.add(sleeveMesh);
-
-    // Five seamless skinned human fingers (anatomical relative lengths & curves)
-    const indexFinger = createSkinnedFinger(
-      { totalLength: 0.88, baseRadius: 0.095, tipRadius: 0.068, jointFractions: [0.46, 0.74] },
-      skinMat,
-      nailMat
-    );
-    track(indexFinger.geo);
-    track(indexFinger.nailGeo);
-    track(indexFinger.skeleton);
-    indexFinger.mesh.position.set(-0.26, 0.46, 0.02);
-    indexFinger.mesh.rotation.set(0, 0, 0.11);
-    // Traditional Tarjani mudra: index finger relaxed & gently poised clear above the mala
-    indexFinger.bone0.rotation.set(-0.18, 0, 0.04);
-    indexFinger.bone1.rotation.set(-0.24, 0, 0);
-    indexFinger.bone2.rotation.set(-0.16, 0, 0);
-    handGroup.add(indexFinger.mesh);
-
-    const middleFinger = createSkinnedFinger(
-      { totalLength: 0.96, baseRadius: 0.10, tipRadius: 0.072, jointFractions: [0.46, 0.74] },
-      skinMat,
-      nailMat
-    );
-    track(middleFinger.geo);
-    track(middleFinger.nailGeo);
-    track(middleFinger.skeleton);
-    middleFinger.mesh.position.set(-0.04, 0.50, 0.01);
-    middleFinger.mesh.rotation.set(0, 0, 0.02);
-    // Madhyama: softly arched forward supporting top apex of Japa Mala
-    const middleBaseRot = { b0: -0.68, b1: -0.52, b2: -0.28 };
-    middleFinger.bone0.rotation.set(middleBaseRot.b0, 0, 0);
-    middleFinger.bone1.rotation.set(middleBaseRot.b1, 0, 0);
-    middleFinger.bone2.rotation.set(middleBaseRot.b2, 0, 0);
-    handGroup.add(middleFinger.mesh);
-
-    const ringFinger = createSkinnedFinger(
-      { totalLength: 0.87, baseRadius: 0.094, tipRadius: 0.068, jointFractions: [0.46, 0.74] },
-      skinMat,
-      nailMat
-    );
-    track(ringFinger.geo);
-    track(ringFinger.nailGeo);
-    track(ringFinger.skeleton);
-    ringFinger.mesh.position.set(0.18, 0.45, -0.02);
-    ringFinger.mesh.rotation.set(0, 0, -0.08);
-    ringFinger.bone0.rotation.set(-0.88, 0, 0);
-    ringFinger.bone1.rotation.set(-0.68, 0, 0);
-    ringFinger.bone2.rotation.set(-0.38, 0, 0);
-    handGroup.add(ringFinger.mesh);
-
-    const pinkyFinger = createSkinnedFinger(
-      { totalLength: 0.69, baseRadius: 0.082, tipRadius: 0.06, jointFractions: [0.46, 0.74] },
-      skinMat,
-      nailMat
-    );
-    track(pinkyFinger.geo);
-    track(pinkyFinger.nailGeo);
-    track(pinkyFinger.skeleton);
-    pinkyFinger.mesh.position.set(0.36, 0.35, -0.06);
-    pinkyFinger.mesh.rotation.set(0, 0, -0.20);
-    pinkyFinger.bone0.rotation.set(-1.02, 0, 0);
-    pinkyFinger.bone1.rotation.set(-0.76, 0, 0);
-    pinkyFinger.bone2.rotation.set(-0.42, 0, 0);
-    handGroup.add(pinkyFinger.mesh);
-
-    // Sculpted seamless Thumb (Angushtha) reaching smoothly inward to meet active bead apex
-    const thumbFinger = createSkinnedFinger(
-      { totalLength: 0.82, baseRadius: 0.114, tipRadius: 0.080, jointFractions: [0.48, 0.76], nailLengthFraction: 0.21 },
-      skinMat,
-      nailMat
-    );
-    track(thumbFinger.geo);
-    track(thumbFinger.nailGeo);
-    track(thumbFinger.skeleton);
-    thumbFinger.mesh.position.set(-0.32, -0.04, 0.17);
-    // Natural anatomical opposition pointing inward (+X) and forward (+Z) right to bead apex
-    const thumbRest = {
-      b0X: 0.46, b0Y: 0.18, b0Z: -0.16,
-      b1X: 0.14, b1Z: -0.14,
-      b2X: 0.12,
-    };
-    thumbFinger.bone0.rotation.set(thumbRest.b0X, thumbRest.b0Y, thumbRest.b0Z);
-    thumbFinger.bone1.rotation.set(thumbRest.b1X, 0, thumbRest.b1Z);
-    thumbFinger.bone2.rotation.set(thumbRest.b2X, 0, 0);
-    handGroup.add(thumbFinger.mesh);
-
-    // Traditional 108-bead 5-mukhi Rudraksha Mala draped over the middle finger
-    const layout = computeMalaBeadLayout(TOTAL_MALA_BEADS);
-    const curvePoints = layout.beads.map((b) => new THREE.Vector3(b.x, b.y, b.z));
-    const malaCurve = new THREE.CatmullRomCurve3(curvePoints, true, 'centripetal', 0.45);
+    const handAlignGroup = new THREE.Group();
+    handPoseGroup.add(handAlignGroup);
 
     const malaGroup = new THREE.Group();
-    malaGroup.position.set(-0.04, 0.14, 0.08);
-    malaGroup.scale.setScalar(0.82);
     stageGroup.add(malaGroup);
 
-    const cordGeo = track(new THREE.TubeGeometry(malaCurve, 168, 0.014, 8, true));
-    const cordMat = track(
-      new THREE.MeshStandardMaterial({
-        color: '#8f6942',
-        roughness: 0.85,
-        metalness: 0.04,
-      })
-    );
-    const cordMesh = new THREE.Mesh(cordGeo, cordMat);
-    cordMesh.castShadow = true;
-    malaGroup.add(cordMesh);
+    let disposed = false;
+    let isVisible = true;
+    let isTabVisible = !document.hidden;
+    let rafId: number | null = null;
 
-    const rudrakshaMaps = createRudrakshaTextures();
-    track(rudrakshaMaps.colorMap);
-    track(rudrakshaMaps.bumpMap);
+    let handRig: AnatomicalHandRig | null = null;
+    let malaCurve: THREE.CatmullRomCurve3 | null = null;
+    let beadInstances: THREE.InstancedMesh | null = null;
+    let sumeruGroup: THREE.Group | null = null;
 
-    const beadGeo = track(createRudrakshaBeadGeometry(0.066));
-    const beadMat = track(
-      new THREE.MeshStandardMaterial({
-        color: '#ffffff',
-        map: rudrakshaMaps.colorMap,
-        bumpMap: rudrakshaMaps.bumpMap,
-        bumpScale: 0.024,
-        roughness: 0.62,
-        metalness: 0.02,
-      })
-    );
+    let activeFlexSign = -1;
+    let thumbProxRest: [number, number, number] =
+      assetSelection.profile === 'photorealistic' ? [-0.88, 0.18, -0.35] : [0.95, 0.15, -0.15];
+    let thumbInterRest: [number, number, number] =
+      assetSelection.profile === 'photorealistic' ? [0, 0, -0.22] : [0, 0, -0.18];
+    let thumbDistRest: [number, number, number] = [0, 0, -0.16];
+    let midProxRest: [number, number, number] =
+      assetSelection.profile === 'photorealistic' ? [0.10, 0, -1.00] : [0.12, 0, -0.88];
+    let midInterRest: [number, number, number] =
+      assetSelection.profile === 'photorealistic' ? [0, 0, -0.96] : [0, 0, -0.88];
+    let midDistRest: [number, number, number] =
+      assetSelection.profile === 'photorealistic' ? [0, 0, -0.50] : [0, 0, -0.45];
 
-    const beadInstances = new THREE.InstancedMesh(beadGeo, beadMat, TOTAL_MALA_BEADS);
-    beadInstances.castShadow = true;
-    beadInstances.receiveShadow = true;
-    malaGroup.add(beadInstances);
-
-    const beadShades = Array.from({ length: TOTAL_MALA_BEADS }, (_, idx) => {
-      if (idx % 27 === 0) return new THREE.Color('#c28a58'); // natural lighter sandalwood marker bead
-      if (idx % 3 === 0) return new THREE.Color('#8c4f2b');
-      if (idx % 3 === 1) return new THREE.Color('#9c5a33');
-      return new THREE.Color('#7a4122');
+    const beadAspectScales = Array.from({ length: TOTAL_MALA_BEADS }, (_, idx) => {
+      const h1 = Math.sin(idx * 17.31 + 1.1) * 43758.5453;
+      const f1 = h1 - Math.floor(h1);
+      const h2 = Math.sin(idx * 29.73 + 2.7) * 23421.631;
+      const f2 = h2 - Math.floor(h2);
+      const uniform = 0.92 + f1 * 0.15;
+      return new THREE.Vector3(
+        uniform * (0.95 + f2 * 0.09),
+        uniform * (0.93 + (1 - f2) * 0.11),
+        uniform * (0.95 + f1 * 0.09)
+      );
     });
-    const activeBeadColor = new THREE.Color('#d29a5d');
 
-    // Subtle delicate warm-ivory halo highlighting the bead at the thumb apex (minimal, never garish gold)
-    const haloGeo = track(new THREE.TorusGeometry(0.092, 0.0085, 10, 28));
-    const haloMat = track(
-      new THREE.MeshBasicMaterial({
-        color: '#e6d3ad',
-        transparent: true,
-        opacity: 0.72,
-      })
-    );
-    const activeHalo = new THREE.Mesh(haloGeo, haloMat);
-    malaGroup.add(activeHalo);
+    const beadRolls = Array.from({ length: TOTAL_MALA_BEADS }, (_, idx) => idx * 2.17);
 
-    // Carved Sumēru (Guru) Rudraksha bead + crimson-maroon cotton tassel
-    const sumeruGroup = new THREE.Group();
-    const sumeruGeo = track(createRudrakshaBeadGeometry(0.098));
-    sumeruGeo.scale(1, 1.22, 1);
-    const sumeruMat = track(
-      new THREE.MeshStandardMaterial({
-        color: '#b87e4d',
-        map: rudrakshaMaps.colorMap,
-        bumpMap: rudrakshaMaps.bumpMap,
-        bumpScale: 0.026,
-        roughness: 0.52,
-        metalness: 0.06,
-      })
-    );
-    const sumeruMesh = new THREE.Mesh(sumeruGeo, sumeruMat);
-    sumeruMesh.castShadow = true;
-    sumeruGroup.add(sumeruMesh);
+    // Subtle warm chestnut variations multiplying gently over botanical 5-mukhi Rudraksha textures
+    const beadColors = Array.from({ length: TOTAL_MALA_BEADS }, (_, idx) => {
+      if (idx % 27 === 0) return new THREE.Color('#fff0de');
+      const mod = idx % 5;
+      if (mod === 0) return new THREE.Color('#f0ded0');
+      if (mod === 1) return new THREE.Color('#fbe8d8');
+      if (mod === 2) return new THREE.Color('#dfc8b7');
+      if (mod === 3) return new THREE.Color('#e8d3c2');
+      return new THREE.Color('#d4baa7');
+    });
 
-    const collarGeo = track(new THREE.CylinderGeometry(0.032, 0.044, 0.052, 14));
-    const collarMat = track(
-      new THREE.MeshStandardMaterial({
-        color: '#b89658',
-        roughness: 0.42,
-        metalness: 0.35,
-      })
-    );
-    const collarMesh = new THREE.Mesh(collarGeo, collarMat);
-    collarMesh.position.y = -0.135;
-    sumeruGroup.add(collarMesh);
-
-    const tasselGeo = track(new THREE.ConeGeometry(0.068, 0.32, 18, 1, false));
-    const tasselMat = track(
-      new THREE.MeshStandardMaterial({
-        color: '#913026',
-        roughness: 0.88,
-      })
-    );
-    const tasselMesh = new THREE.Mesh(tasselGeo, tasselMat);
-    tasselMesh.position.y = -0.305;
-    sumeruGroup.add(tasselMesh);
-    malaGroup.add(sumeruGroup);
-
+    const tempQuat = new THREE.Quaternion();
+    const tempEuler = new THREE.Euler();
     const tempMatrix = new THREE.Matrix4();
     const tempPos = new THREE.Vector3();
     const tempTangent = new THREE.Vector3();
-    const tempQuat = new THREE.Quaternion();
+    const tempBeadQuat = new THREE.Quaternion();
+    const rollQuat = new THREE.Quaternion();
+    const rollAxisY = new THREE.Vector3(0, 1, 0);
     const upVec = new THREE.Vector3(0, 1, 0);
     const tempScale = new THREE.Vector3(1, 1, 1);
-    const tempColor = new THREE.Color();
+
+    const loader = new GLTFLoader();
+    const texLoader = new THREE.TextureLoader();
+
+    const buildMalaAndStart = async (
+      gltfScene: THREE.Group,
+      usePhotorealisticProfile: boolean
+    ) => {
+      if (disposed) return;
+
+      activeFlexSign = -1;
+      thumbProxRest = usePhotorealisticProfile ? [-0.88, 0.18, -0.35] : [0.95, 0.15, -0.15];
+      thumbInterRest = usePhotorealisticProfile ? [0, 0, -0.22] : [0, 0, -0.18];
+      thumbDistRest = [0, 0, -0.16];
+      midProxRest = usePhotorealisticProfile ? [0.10, 0, -1.00] : [0.12, 0, -0.88];
+      midInterRest = usePhotorealisticProfile ? [0, 0, -0.96] : [0, 0, -0.88];
+      midDistRest = usePhotorealisticProfile ? [0, 0, -0.50] : [0, 0, -0.45];
+      handPoseGroup.rotation.set(0.08, usePhotorealisticProfile ? -0.68 : -0.78, 0.08);
+      handPoseGroup.scale.setScalar(usePhotorealisticProfile ? 7.6 : 8.4);
+
+      let handMesh: THREE.SkinnedMesh | null = null;
+      let hasEmbeddedCuff = false;
+      gltfScene.traverse((obj) => {
+        if (obj instanceof THREE.SkinnedMesh) {
+          const isCuff = obj.name.toLowerCase().includes('cuff');
+          if (isCuff) {
+            hasEmbeddedCuff = true;
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            obj.frustumCulled = false;
+          } else if (!handMesh) {
+            handMesh = obj;
+          }
+        }
+      });
+      if (!handMesh) {
+        onFallbackRef.current();
+        return;
+      }
+
+      const skinnedMesh = handMesh as THREE.SkinnedMesh;
+      const rig = extractAnatomicalHandRig(gltfScene);
+      handRig = rig;
+
+      // Compute normalized wrist->palm alignment transform before modifying bone poses
+      const palmBasis = computeNormalizedWristToPalmMatrix(rig);
+      rig.wrist.updateWorldMatrix(true, true);
+      const invWrist = rig.wrist.matrixWorld.clone().invert();
+      const alignMatrix = new THREE.Matrix4().multiplyMatrices(palmBasis, invWrist);
+
+      handAlignGroup.matrixAutoUpdate = false;
+      handAlignGroup.matrix.copy(alignMatrix);
+      handAlignGroup.matrixWorldNeedsUpdate = true;
+      handAlignGroup.add(gltfScene);
+
+      if (usePhotorealisticProfile) {
+        // Use Blender-sculpted, Cycles-baked PBR maps cleanly + optional AO & physical dermal optics
+        const embeddedMat = Array.isArray(skinnedMesh.material)
+          ? skinnedMesh.material[0]
+          : skinnedMesh.material;
+        const stdMat =
+          embeddedMat instanceof THREE.MeshStandardMaterial ? embeddedMat : null;
+
+        let handAoMap: THREE.Texture | null = stdMat?.aoMap ?? null;
+        if (!handAoMap && assetSelection.handAoUrl) {
+          handAoMap = track(texLoader.load(assetSelection.handAoUrl));
+          handAoMap.flipY = false;
+        }
+
+        const skinMat = track(
+          new THREE.MeshPhysicalMaterial({
+            color: '#ffffff',
+            map: stdMat?.map ?? null,
+            normalMap: stdMat?.normalMap ?? null,
+            normalScale: new THREE.Vector2(0.85, 0.85),
+            roughnessMap: stdMat?.roughnessMap ?? null,
+            roughness: 1.0,
+            aoMap: handAoMap,
+            aoMapIntensity: 0.65,
+            metalness: 0.0,
+            ior: 1.4,
+            specularIntensity: 0.42,
+            specularColor: new THREE.Color('#ffe7dc'),
+            emissive: new THREE.Color('#3b150d'),
+            emissiveIntensity: 0.035,
+            sheen: 0.38,
+            sheenRoughness: 0.65,
+            sheenColor: new THREE.Color('#eab49f'),
+          })
+        );
+        skinnedMesh.material = skinMat;
+      } else {
+        // Preserved legacy runtime UV/normal/PBR path (`/models/anatomical-hand.glb`)
+        weldAndPrepareSkinnedHand(skinnedMesh, quality.subdivideHand);
+        const skinPbr = createAnatomicalHandPbrTextures(
+          skinnedMesh,
+          rig,
+          palmBasis,
+          quality.skinTexSize
+        );
+        track(skinPbr.colorMap);
+        track(skinPbr.roughnessMap);
+        track(skinPbr.aoMap);
+        track(skinPbr.normalMap);
+
+        const skinMat = track(
+          new THREE.MeshPhysicalMaterial({
+            color: '#ffffff',
+            map: skinPbr.colorMap,
+            normalMap: skinPbr.normalMap,
+            normalScale: new THREE.Vector2(0.55, 0.55),
+            roughnessMap: skinPbr.roughnessMap,
+            roughness: 1.0,
+            aoMap: skinPbr.aoMap,
+            aoMapIntensity: 0.78,
+            metalness: 0.0,
+            ior: 1.4,
+            specularIntensity: 0.42,
+            specularColor: new THREE.Color('#ffe7dc'),
+            emissive: new THREE.Color('#3b150d'),
+            emissiveIntensity: 0.04,
+            sheen: 0.42,
+            sheenRoughness: 0.64,
+            sheenColor: new THREE.Color('#eab49f'),
+          })
+        );
+        skinnedMesh.material = skinMat;
+      }
+
+      skinnedMesh.castShadow = true;
+      skinnedMesh.receiveShadow = true;
+      skinnedMesh.frustumCulled = false;
+
+      if (!hasEmbeddedCuff) {
+        // Legacy fallback cylinder cuff anchored overlapping lower wrist rim
+        const cuffGeo = track(new THREE.CylinderGeometry(0.0365, 0.045, 0.056, 36, 2, false));
+        cuffGeo.scale(1.0, 1, 0.65);
+        const cuffMat = track(
+          new THREE.MeshStandardMaterial({
+            color: '#e5dfd3',
+            roughness: 0.94,
+            metalness: 0.0,
+          })
+        );
+        const cuffMesh = new THREE.Mesh(cuffGeo, cuffMat);
+        cuffMesh.position.set(0.0022, -0.006, 0.0041);
+        cuffMesh.castShadow = true;
+        cuffMesh.receiveShadow = true;
+        handPoseGroup.add(cuffMesh);
+      }
+
+      // Authentic traditional Hindu Japa Mudra pose:
+      // Index finger (Tarjani) held softly upright and completely free of beads
+      applyChainPose(
+        rig.index,
+        [0.08, 0, 0.08 * activeFlexSign],
+        [0, 0, 0.10 * activeFlexSign],
+        [0, 0, 0.06 * activeFlexSign],
+        tempQuat,
+        tempEuler
+      );
+      // Middle finger (Madhyama) naturally arched forward supporting the top Rudraksha apex
+      applyChainPose(rig.middle, midProxRest, midInterRest, midDistRest, tempQuat, tempEuler);
+      // Ring & Little fingers gently curved into palm
+      applyChainPose(
+        rig.ring,
+        [-0.04, 0, 0.96 * activeFlexSign],
+        [0, 0, 0.88 * activeFlexSign],
+        [0, 0, 0.48 * activeFlexSign],
+        tempQuat,
+        tempEuler
+      );
+      applyChainPose(
+        rig.pinky,
+        [-0.08, 0, 1.04 * activeFlexSign],
+        [0, 0, 0.92 * activeFlexSign],
+        [0, 0, 0.50 * activeFlexSign],
+        tempQuat,
+        tempEuler
+      );
+      // Thumb (Angushtha) opposed naturally across palm to pinch the active bead on middle finger
+      applyChainPose(rig.thumb, thumbProxRest, thumbInterRest, thumbDistRest, tempQuat, tempEuler);
+
+        // Anchor the 108-bead Mala path cleanly to posed bone landmarks
+        stageGroup.updateMatrixWorld(true);
+        const wMid1 = new THREE.Vector3();
+        const wMid2 = new THREE.Vector3();
+        const wMid3 = new THREE.Vector3();
+        const wRing1 = new THREE.Vector3();
+        const wRing2 = new THREE.Vector3();
+        const wRing3 = new THREE.Vector3();
+        const wPinky1 = new THREE.Vector3();
+        const wPinky2 = new THREE.Vector3();
+        const wPinky3 = new THREE.Vector3();
+        const wThumb3 = new THREE.Vector3();
+        const wWrist = new THREE.Vector3();
+        const wIndex1 = new THREE.Vector3();
+        const wIndex2 = new THREE.Vector3();
+        const wIndex3 = new THREE.Vector3();
+
+        rig.middle.proximal.getWorldPosition(wMid1);
+        rig.middle.intermediate.getWorldPosition(wMid2);
+        rig.middle.distal.getWorldPosition(wMid3);
+        rig.ring.proximal.getWorldPosition(wRing1);
+        rig.ring.intermediate.getWorldPosition(wRing2);
+        rig.ring.distal.getWorldPosition(wRing3);
+        rig.pinky.proximal.getWorldPosition(wPinky1);
+        rig.pinky.intermediate.getWorldPosition(wPinky2);
+        rig.pinky.distal.getWorldPosition(wPinky3);
+        rig.thumb.distal.getWorldPosition(wThumb3);
+        rig.wrist.getWorldPosition(wWrist);
+        rig.index.proximal.getWorldPosition(wIndex1);
+        rig.index.intermediate.getWorldPosition(wIndex2);
+        rig.index.distal.getWorldPosition(wIndex3);
+
+        const wMidTip = wMid3.clone().addScaledVector(new THREE.Vector3().subVectors(wMid3, wMid2), 0.78);
+        const wRingTip = wRing3.clone().addScaledVector(new THREE.Vector3().subVectors(wRing3, wRing2), 0.74);
+        const wPinkyTip = wPinky3.clone().addScaledVector(new THREE.Vector3().subVectors(wPinky3, wPinky2), 0.72);
+        const wIndexTip = wIndex3.clone().addScaledVector(new THREE.Vector3().subVectors(wIndex3, wIndex2), 0.78);
+
+        const wThumbTip = new THREE.Vector3(0, 0.022, 0)
+          .applyQuaternion(rig.thumb.distal.getWorldQuaternion(new THREE.Quaternion()))
+          .add(wThumb3);
+
+        const palmOut = new THREE.Vector3()
+          .crossVectors(
+            new THREE.Vector3().subVectors(wIndex1, wPinky1),
+            new THREE.Vector3().subVectors(wMid2, wWrist)
+          )
+          .normalize();
+        if (palmOut.z < 0) palmOut.negate();
+        const dorsalOut = palmOut.clone().negate();
+
+        const middleCradle = wMid2.clone().lerp(wMid3, 0.65);
+        // Active bead nestled cleanly on the radial-palmar support with full skin-surface + bead-radius clearance
+        const apexPoint = middleCradle
+          .clone()
+          .lerp(wThumbTip, 0.50)
+          .addScaledVector(palmOut, 0.112)
+          .add(new THREE.Vector3(0.044, -0.014, 0));
+        const backCradle = wMid2
+          .clone()
+          .addScaledVector(dorsalOut, 0.175)
+          .add(new THREE.Vector3(0, 0.125, 0));
+
+        const palmCenter = wIndex1.clone().lerp(wPinky1, 0.5).lerp(wWrist, 0.45);
+        const cuffCenter = wWrist.clone().add(new THREE.Vector3(0, -0.20, 0));
+        const sphereObstacles = [
+          { center: palmCenter, minRadius: 0.30 },
+          { center: wWrist, minRadius: 0.38 },
+          { center: cuffCenter, minRadius: 0.43 },
+        ];
+        const middleCapsules: CapsuleObstacle[] = [
+          { a: wMid1, b: wMid2, minRadius: 0.148 },
+          { a: wMid2, b: wMid3, minRadius: 0.142 },
+          { a: wMid3, b: wMidTip, minRadius: 0.132 },
+        ];
+        const allCapsules: CapsuleObstacle[] = [
+          ...middleCapsules,
+          { a: wIndex1, b: wIndex2, minRadius: 0.145 },
+          { a: wIndex2, b: wIndexTip, minRadius: 0.13 },
+          { a: wRing1, b: wRing2, minRadius: 0.14 },
+          { a: wRing2, b: wRingTip, minRadius: 0.125 },
+          { a: wPinky1, b: wPinky2, minRadius: 0.13 },
+          { a: wPinky2, b: wPinkyTip, minRadius: 0.118 },
+        ];
+
+        const frontUpper = apexPoint.clone().add(
+          usePhotorealisticProfile
+            ? new THREE.Vector3(0.06, -0.24, 0.22)
+            : new THREE.Vector3(-0.04, -0.25, 0.26)
+        );
+        const archTopFront = apexPoint.clone().lerp(frontUpper, 0.48).addScaledVector(palmOut, 0.045);
+        const frontMid = usePhotorealisticProfile
+          ? new THREE.Vector3(apexPoint.x + 0.02, apexPoint.y - 0.66, apexPoint.z + 0.24)
+          : new THREE.Vector3(apexPoint.x - 0.22, apexPoint.y - 0.68, 0.17);
+        const frontLower = usePhotorealisticProfile
+          ? new THREE.Vector3(apexPoint.x + 0.06, apexPoint.y - 1.08, apexPoint.z + 0.10)
+          : new THREE.Vector3(apexPoint.x - 0.16, apexPoint.y - 1.16, 0.05);
+        const sumeruAnchor = usePhotorealisticProfile
+          ? new THREE.Vector3(apexPoint.x + 0.18, apexPoint.y - 1.24, apexPoint.z + 0.01)
+          : new THREE.Vector3(apexPoint.x - 0.01, apexPoint.y - 1.38, -0.04);
+        const backLower = usePhotorealisticProfile
+          ? new THREE.Vector3(apexPoint.x + 0.28, apexPoint.y - 1.04, apexPoint.z - 0.10)
+          : new THREE.Vector3(apexPoint.x + 0.17, apexPoint.y - 1.14, -0.14);
+        const backMid = usePhotorealisticProfile
+          ? new THREE.Vector3(apexPoint.x + 0.26, apexPoint.y - 0.62, apexPoint.z - 0.18)
+          : new THREE.Vector3(apexPoint.x + 0.22, apexPoint.y - 0.66, -0.20);
+        const backUpper = wMid2
+          .clone()
+          .addScaledVector(dorsalOut, 0.185)
+          .add(new THREE.Vector3(0.06, -0.22, -0.07));
+        const archTopBack = backCradle.clone().lerp(apexPoint, 0.48).add(new THREE.Vector3(0, 0.04, 0));
+
+        enforceClearance(apexPoint, sphereObstacles, middleCapsules, palmOut);
+        enforceClearance(archTopFront, sphereObstacles, allCapsules, palmOut);
+        enforceClearance(frontUpper, sphereObstacles, allCapsules, palmOut);
+        enforceClearance(frontMid, sphereObstacles, allCapsules, palmOut);
+        enforceClearance(frontLower, sphereObstacles, allCapsules, palmOut);
+        enforceClearance(sumeruAnchor, sphereObstacles, allCapsules, palmOut);
+        enforceClearance(backLower, sphereObstacles, allCapsules, dorsalOut);
+        enforceClearance(backMid, sphereObstacles, allCapsules, dorsalOut);
+        enforceClearance(backUpper, sphereObstacles, allCapsules, dorsalOut);
+        enforceClearance(archTopBack, sphereObstacles, middleCapsules, new THREE.Vector3(0, 1, 0));
+
+        malaCurve = new THREE.CatmullRomCurve3(
+          [
+            apexPoint,
+            archTopFront,
+            frontUpper,
+            frontMid,
+            frontLower,
+            sumeruAnchor,
+            backLower,
+            backMid,
+            backUpper,
+            backCradle,
+            archTopBack,
+          ],
+          true,
+          'centripetal',
+          0.45
+        );
+
+        // Compute physically non-overlapping bead radius directly from actual curve arc length
+        const curveLen = malaCurve.getLength();
+        const beadRadius = Math.max(
+          0.021,
+          Math.min(0.032, (curveLen * 0.87) / ((TOTAL_MALA_BEADS + 1.5) * 2 * 0.85))
+        );
+
+        // Braided cotton prayer cord (`Poly Haven CC0 cotton_jersey` weave when photorealistic)
+        let cordMat: THREE.MeshStandardMaterial;
+        if (usePhotorealisticProfile && assetSelection.cordTextureUrls) {
+          const cordCol = track(texLoader.load(assetSelection.cordTextureUrls.color));
+          const cordNor = track(texLoader.load(assetSelection.cordTextureUrls.normal));
+          const cordRgh = track(texLoader.load(assetSelection.cordTextureUrls.roughness));
+          cordCol.colorSpace = THREE.SRGBColorSpace;
+          for (const t of [cordCol, cordNor, cordRgh]) {
+            t.wrapS = THREE.RepeatWrapping;
+            t.wrapT = THREE.RepeatWrapping;
+            t.repeat.set(48, 2);
+          }
+          cordMat = track(
+            new THREE.MeshStandardMaterial({
+              color: '#d9c5aa',
+              map: cordCol,
+              normalMap: cordNor,
+              roughnessMap: cordRgh,
+              roughness: 1.0,
+              metalness: 0.0,
+            })
+          );
+        } else {
+          const cordTex = track(createBraidedCordTexture());
+          cordMat = track(
+            new THREE.MeshStandardMaterial({
+              color: '#e5d4be',
+              map: cordTex,
+              roughness: 0.92,
+              metalness: 0.0,
+            })
+          );
+        }
+        const cordGeo = track(new THREE.TubeGeometry(malaCurve, 220, 0.0085, 8, true));
+        const cordMesh = new THREE.Mesh(cordGeo, cordMat);
+        cordMesh.castShadow = true;
+        malaGroup.add(cordMesh);
+
+        // 108 Sculpted 5-mukhi botanical Rudraksha seeds (`rudraksha-five-mukhi.glb` or procedural fallback)
+        let beadGeo: THREE.BufferGeometry | null = null;
+        let beadMat: THREE.MeshStandardMaterial | null = null;
+        let sumeruGeo: THREE.BufferGeometry | null = null;
+        let sumeruMat: THREE.MeshStandardMaterial | null = null;
+
+        if (usePhotorealisticProfile && assetSelection.rudrakshaUrl) {
+          try {
+            const rudraGltf = await loader.loadAsync(assetSelection.rudrakshaUrl);
+            if (disposed) return;
+            let loadedRudra: THREE.Mesh | null = null;
+            rudraGltf.scene.traverse((child) => {
+              if (child instanceof THREE.Mesh && !loadedRudra) loadedRudra = child;
+            });
+            if (loadedRudra) {
+              const rMesh = loadedRudra as THREE.Mesh;
+              const srcGeo = rMesh.geometry.clone();
+              srcGeo.scale(beadRadius, beadRadius, beadRadius);
+              beadGeo = track(srcGeo);
+
+              const srcSumeruGeo = rMesh.geometry.clone();
+              srcSumeruGeo.scale(beadRadius * 1.42, beadRadius * 1.78, beadRadius * 1.42);
+              sumeruGeo = track(srcSumeruGeo);
+
+              const rMat =
+                rMesh.material instanceof THREE.MeshStandardMaterial ? rMesh.material : null;
+              if (rMat) {
+                beadMat = track(
+                  new THREE.MeshStandardMaterial({
+                    color: '#ffffff',
+                    map: rMat.map ?? null,
+                    normalMap: rMat.normalMap ?? null,
+                    normalScale: new THREE.Vector2(1.15, 1.15),
+                    roughnessMap: rMat.roughnessMap ?? null,
+                    roughness: 1.0,
+                    aoMap: rMat.aoMap ?? null,
+                    aoMapIntensity: 0.7,
+                    metalness: 0.0,
+                  })
+                );
+                sumeruMat = track(beadMat.clone());
+                sumeruMat.color.set('#f2d9c2');
+              }
+            }
+          } catch {
+            // Fall through cleanly to procedural Rudraksha backup
+          }
+        }
+
+        if (!beadGeo || !beadMat || !sumeruGeo || !sumeruMat) {
+          const rudraPbr = createRudrakshaPbrTextures(quality.rudraTexSize);
+          track(rudraPbr.colorMap);
+          track(rudraPbr.normalMap);
+          track(rudraPbr.roughnessMap);
+          track(rudraPbr.aoMap);
+
+          beadGeo = track(
+            createSculptedRudrakshaGeometry(beadRadius, quality.beadSegW, quality.beadSegH)
+          );
+          beadMat = track(
+            new THREE.MeshStandardMaterial({
+              color: '#ffffff',
+              map: rudraPbr.colorMap,
+              normalMap: rudraPbr.normalMap,
+              normalScale: new THREE.Vector2(1.35, 1.35),
+              roughnessMap: rudraPbr.roughnessMap,
+              roughness: 1.0,
+              aoMap: rudraPbr.aoMap,
+              aoMapIntensity: 0.65,
+              metalness: 0.0,
+            })
+          );
+          sumeruGeo = track(
+            createSculptedRudrakshaGeometry(beadRadius * 1.42, quality.beadSegW, quality.beadSegH)
+          );
+          sumeruGeo.scale(1, 1.26, 1);
+          sumeruMat = track(
+            new THREE.MeshStandardMaterial({
+              color: '#f2d9c2',
+              map: rudraPbr.colorMap,
+              normalMap: rudraPbr.normalMap,
+              normalScale: new THREE.Vector2(1.35, 1.35),
+              roughnessMap: rudraPbr.roughnessMap,
+              aoMap: rudraPbr.aoMap,
+              aoMapIntensity: 0.65,
+              roughness: 0.95,
+              metalness: 0.0,
+            })
+          );
+        }
+
+        const inst = new THREE.InstancedMesh(beadGeo, beadMat, TOTAL_MALA_BEADS);
+        inst.castShadow = true;
+        inst.receiveShadow = true;
+        malaGroup.add(inst);
+        beadInstances = inst;
+
+        // Larger carved Guru (Sumēru) Rudraksha bead + collar + braided cotton tassel
+        const guru = new THREE.Group();
+        const sumeruBead = new THREE.Mesh(sumeruGeo, sumeruMat);
+        sumeruBead.castShadow = true;
+        guru.add(sumeruBead);
+
+        const collarGeo = track(new THREE.CylinderGeometry(0.016, 0.022, 0.032, 14));
+        const collarMat = track(
+          new THREE.MeshStandardMaterial({
+            color: '#a8844c',
+            roughness: 0.62,
+            metalness: 0.18,
+          })
+        );
+        const collar = new THREE.Mesh(collarGeo, collarMat);
+        collar.position.y = -(beadRadius * 1.5);
+        guru.add(collar);
+
+        const tasselGeo = track(new THREE.CylinderGeometry(0.018, 0.044, 0.19, 16, 1, false));
+        const tasselMat = track(
+          new THREE.MeshStandardMaterial({
+            color: '#8e2d24',
+            roughness: 0.93,
+            metalness: 0.0,
+          })
+        );
+        const tassel = new THREE.Mesh(tasselGeo, tasselMat);
+        tassel.position.y = -(beadRadius * 1.5 + 0.10);
+        tassel.castShadow = true;
+        guru.add(tassel);
+
+        malaGroup.add(guru);
+        sumeruGroup = guru;
+
+        // Apply optional read-only macro camera presets cleanly anchored to anatomy & beads
+        if (cameraViewMode === 'front-34') {
+          camera.position.set(0.75, -0.10, 4.35);
+          camera.lookAt(-0.04, -0.24, 0.0);
+        } else if (cameraViewMode === 'closeup-hand') {
+          camera.position.set(0.08, 0.15, 2.35);
+          camera.lookAt(0.0, 0.05, 0.0);
+        } else if (cameraViewMode === 'closeup-palm') {
+          camera.position.copy(palmCenter).add(new THREE.Vector3(0.38, -0.12, 1.35));
+          camera.lookAt(palmCenter);
+        } else if (cameraViewMode === 'closeup-nails') {
+          // Dorsal-radial angle inspecting index/middle fingernail plates and cuticle transition
+          const dorsalOffset = usePhotorealisticProfile
+            ? new THREE.Vector3(-0.36, 0.18, -0.88)
+            : new THREE.Vector3(-0.78, 0.36, -0.62);
+          camera.position.copy(wIndex3).add(dorsalOffset);
+          camera.lookAt(wIndex3.clone().lerp(wIndexTip, 0.45));
+        } else if (cameraViewMode === 'closeup-pinch') {
+          camera.position.copy(apexPoint).add(new THREE.Vector3(0.32, 0.08, 1.05));
+          camera.lookAt(apexPoint);
+        } else if (cameraViewMode === 'closeup-beads') {
+          const samplePt = malaCurve.getPointAt(0.28);
+          camera.position.copy(samplePt).add(new THREE.Vector3(0.18, 0.04, 0.56));
+          camera.lookAt(samplePt);
+        } else if (cameraViewMode === 'full-mala') {
+          camera.position.set(0.12, -0.34, 5.15);
+          camera.lookAt(-0.04, -0.34, 0.0);
+        }
+
+        renderSceneAtState(16);
+        wakeRender();
+    };
+
+    loader.load(
+      assetSelection.handUrl,
+      (gltf) => {
+        void buildMalaAndStart(gltf.scene, assetSelection.profile === 'photorealistic');
+      },
+      undefined,
+      () => {
+        if (disposed) return;
+        if (assetSelection.profile === 'photorealistic') {
+          canvas.setAttribute('data-asset-profile', 'legacy');
+          loader.load(
+            '/models/anatomical-hand.glb',
+            (fallbackGltf) => {
+              void buildMalaAndStart(fallbackGltf.scene, false);
+            },
+            undefined,
+            () => {
+              if (!disposed) onFallbackRef.current();
+            }
+          );
+        } else {
+          onFallbackRef.current();
+        }
+      }
+    );
 
     const updateSize = () => {
       const width = Math.max(container.clientWidth, 200);
@@ -838,84 +939,94 @@ export default function Mala3dCanvas({
     };
     updateSize();
 
-    let isVisible = true;
-    let isTabVisible = !document.hidden;
-    let rafId: number | null = null;
-    let disposed = false;
-
     const renderSceneAtState = (dtMs: number) => {
-      // Smoothly ease bead ring toward committed tap target
-      const diff = targetOffsetRef.current - visualOffsetRef.current;
-      if (Math.abs(diff) > 0.0008) {
-        const stepFactor = 1 - Math.exp(-dtMs * 0.013);
-        visualOffsetRef.current += diff * stepFactor;
-      } else {
-        visualOffsetRef.current = targetOffsetRef.current;
-      }
-
-      // Gentle anatomical thumb pinch & subtle natural middle/index sympathetical motion (~480ms)
-      let thumbSweep = 0;
-      if (tapAnimProgressRef.current < 1) {
-        tapAnimProgressRef.current = Math.min(1, tapAnimProgressRef.current + dtMs / 480);
-        const p = tapAnimProgressRef.current;
-        // Soft natural sine bell curve (non-mechanical)
-        thumbSweep = Math.sin(p * Math.PI);
-      }
-
-      thumbFinger.bone0.rotation.set(
-        thumbRest.b0X + thumbSweep * 0.10,
-        thumbRest.b0Y - thumbSweep * 0.08,
-        thumbRest.b0Z - thumbSweep * 0.10
-      );
-      thumbFinger.bone1.rotation.set(thumbRest.b1X + thumbSweep * 0.12, 0, thumbRest.b1Z - thumbSweep * 0.06);
-      thumbFinger.bone2.rotation.set(thumbRest.b2X + thumbSweep * 0.10, 0, 0);
-
-      // Ultra-subtle realistic finger steadiness / sympathetic cushion flex
-      middleFinger.bone0.rotation.x = middleBaseRot.b0 - thumbSweep * 0.035;
-      middleFinger.bone1.rotation.x = middleBaseRot.b1 - thumbSweep * 0.04;
-      indexFinger.bone0.rotation.x = -0.18 - thumbSweep * 0.04;
-
-      // Subtle pointer parallax without wobble
-      stageGroup.rotation.y += (pointerTiltRef.current.x * 0.075 - stageGroup.rotation.y) * 0.14;
-      stageGroup.rotation.x += (-pointerTiltRef.current.y * 0.045 - stageGroup.rotation.x) * 0.14;
-
-      const offset = visualOffsetRef.current;
-      const apexBeadIndex = ((Math.round(targetOffsetRef.current) % TOTAL_MALA_BEADS) + TOTAL_MALA_BEADS) % TOTAL_MALA_BEADS;
-
-      for (let i = 0; i < TOTAL_MALA_BEADS; i += 1) {
-        const rawT = (((i - offset) / TOTAL_MALA_BEADS) % 1 + 1) % 1;
-        malaCurve.getPointAt(rawT, tempPos);
-        malaCurve.getTangentAt(rawT, tempTangent).normalize();
-        tempQuat.setFromUnitVectors(upVec, tempTangent);
-
-        const isActive = i === apexBeadIndex;
-        const scaleVal = isActive ? 1.15 + thumbSweep * 0.11 : 1.0;
-        tempScale.set(scaleVal, scaleVal, scaleVal);
-        tempMatrix.compose(tempPos, tempQuat, tempScale);
-        beadInstances.setMatrixAt(i, tempMatrix);
-
-        if (isActive) {
-          tempColor.copy(beadShades[i]).lerp(activeBeadColor, 0.38 + thumbSweep * 0.25);
-          activeHalo.position.copy(tempPos);
-          activeHalo.lookAt(camera.position);
-          const haloScale = 1 + thumbSweep * 0.18;
-          activeHalo.scale.set(haloScale, haloScale, 1);
-          haloMat.opacity = 0.56 + thumbSweep * 0.28;
+      if (animProgressRef.current < 1) {
+        if (prefersReducedMotion) {
+          animProgressRef.current = 1;
         } else {
-          tempColor.copy(beadShades[i]);
+          // Smooth 540 ms physical Japa pinch -> draw -> settle interaction
+          animProgressRef.current = Math.min(1, animProgressRef.current + dtMs / 540);
         }
-        beadInstances.setColorAt(i, tempColor);
       }
 
-      beadInstances.instanceMatrix.needsUpdate = true;
-      if (beadInstances.instanceColor) {
-        beadInstances.instanceColor.needsUpdate = true;
+      const p = animProgressRef.current;
+      const approachPinch = p < 1 ? smoothstep(0.0, 0.24, p) * (1 - smoothstep(0.68, 0.96, p)) : 0;
+      const drawDown = p < 1 ? smoothstep(0.18, 0.64, p) * (1 - smoothstep(0.70, 1.0, p)) : 0;
+      const beadAdvance = p < 1 ? smoothstep(0.20, 0.74, p) : 1;
+
+      if (handRig) {
+        applyChainPose(
+          handRig.thumb,
+          [
+            thumbProxRest[0] + approachPinch * 0.06,
+            thumbProxRest[1] - drawDown * 0.05,
+            thumbProxRest[2] + (approachPinch * 0.14 + drawDown * 0.10) * activeFlexSign,
+          ],
+          [0, 0, thumbInterRest[2] + (approachPinch * 0.12 + drawDown * 0.08) * activeFlexSign],
+          [0, 0, thumbDistRest[2] + approachPinch * 0.14 * activeFlexSign],
+          tempQuat,
+          tempEuler
+        );
+        applyChainPose(
+          handRig.middle,
+          [midProxRest[0], 0, midProxRest[2] + approachPinch * 0.03 * activeFlexSign],
+          [0, 0, midInterRest[2] + approachPinch * 0.04 * activeFlexSign],
+          midDistRest,
+          tempQuat,
+          tempEuler
+        );
       }
 
-      const sumeruT = (((-0.55 - offset) / TOTAL_MALA_BEADS) % 1 + 1) % 1;
-      malaCurve.getPointAt(sumeruT, tempPos);
-      sumeruGroup.position.copy(tempPos);
-      sumeruGroup.rotation.z = Math.sin(offset * 0.22) * 0.06 + thumbSweep * 0.04;
+      if (cameraViewMode === 'default') {
+        stageGroup.rotation.y += (pointerTiltRef.current.x * 0.075 - stageGroup.rotation.y) * 0.14;
+        stageGroup.rotation.x += (-pointerTiltRef.current.y * 0.045 - stageGroup.rotation.x) * 0.14;
+      }
+
+      if (malaCurve && beadInstances && sumeruGroup) {
+        let deltaStep = committedBeadRef.current - prevCommittedBeadRef.current;
+        if (deltaStep < -TOTAL_MALA_BEADS / 2) deltaStep += TOTAL_MALA_BEADS;
+        else if (deltaStep > TOTAL_MALA_BEADS / 2) deltaStep -= TOTAL_MALA_BEADS;
+        const offset = prevCommittedBeadRef.current + deltaStep * beadAdvance;
+
+        const apexBeadIndex =
+          ((Math.round(committedBeadRef.current) % TOTAL_MALA_BEADS) + TOTAL_MALA_BEADS) %
+          TOTAL_MALA_BEADS;
+        const movingBeadIndex =
+          ((Math.round(prevCommittedBeadRef.current) % TOTAL_MALA_BEADS) + TOTAL_MALA_BEADS) %
+          TOTAL_MALA_BEADS;
+
+        // Reserve ~1.6 slots at gap 0 for Sumēru bead + cotton collar
+        const totalSlots = TOTAL_MALA_BEADS + 1.6;
+        for (let i = 0; i < TOTAL_MALA_BEADS; i += 1) {
+          const rawT = (((i - offset) / totalSlots) % 1 + 1) % 1;
+          malaCurve.getPointAt(rawT, tempPos);
+          malaCurve.getTangentAt(rawT, tempTangent).normalize();
+          tempBeadQuat.setFromUnitVectors(upVec, tempTangent);
+
+          const extraRoll = i === movingBeadIndex && p < 1 ? drawDown * 0.90 : 0;
+          rollQuat.setFromAxisAngle(rollAxisY, beadRolls[i] + extraRoll);
+          tempBeadQuat.multiply(rollQuat);
+
+          tempScale.copy(beadAspectScales[i]);
+          if (i === apexBeadIndex) {
+            tempScale.multiplyScalar(1.03);
+          }
+
+          tempMatrix.compose(tempPos, tempBeadQuat, tempScale);
+          beadInstances.setMatrixAt(i, tempMatrix);
+          beadInstances.setColorAt(i, beadColors[i]);
+        }
+
+        beadInstances.instanceMatrix.needsUpdate = true;
+        if (beadInstances.instanceColor) {
+          beadInstances.instanceColor.needsUpdate = true;
+        }
+
+        const sumeruT = (((-0.80 - offset) / totalSlots) % 1 + 1) % 1;
+        malaCurve.getPointAt(sumeruT, tempPos);
+        sumeruGroup.position.copy(tempPos);
+        sumeruGroup.rotation.z = Math.sin(offset * 0.18) * 0.04 + drawDown * 0.04;
+      }
 
       renderer?.render(scene, camera);
     };
@@ -929,13 +1040,13 @@ export default function Mala3dCanvas({
       prevTimestamp = now;
       renderSceneAtState(dtMs);
 
-      const offsetRemaining = Math.abs(targetOffsetRef.current - visualOffsetRef.current) > 0.0008;
-      const thumbActive = tapAnimProgressRef.current < 1;
+      const animActive = animProgressRef.current < 1;
       const tiltRemaining =
-        Math.abs(pointerTiltRef.current.x * 0.075 - stageGroup.rotation.y) > 0.001 ||
-        Math.abs(-pointerTiltRef.current.y * 0.045 - stageGroup.rotation.x) > 0.001;
+        cameraViewMode === 'default' &&
+        (Math.abs(pointerTiltRef.current.x * 0.075 - stageGroup.rotation.y) > 0.001 ||
+          Math.abs(-pointerTiltRef.current.y * 0.045 - stageGroup.rotation.x) > 0.001);
 
-      if (offsetRemaining || thumbActive || tiltRemaining) {
+      if (animActive || tiltRemaining) {
         rafId = window.requestAnimationFrame(tick);
       }
     };
@@ -949,7 +1060,6 @@ export default function Mala3dCanvas({
     };
     wakeRenderRef.current = wakeRender;
 
-    // Initial synchronous draw
     renderSceneAtState(16);
 
     const handleVisibility = () => {

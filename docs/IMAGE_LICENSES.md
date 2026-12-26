@@ -31,3 +31,16 @@ All four Hanuman Ji devotional watercolor/gouache artworks were created specific
 | `public/images/hanuman-ji-pranam.webp` | `720 × 960` | Hanuman Ji standing gracefully in humble pranam (folded hands) | Hanuman Bhakti Gallery (`#hanuman-bhakti`) |
 | `public/images/hanuman-ji-gada.webp` | `720 × 960` | Hanuman Ji standing calmly in abhaya assurance holding a traditional brass gada | Hanuman Bhakti Gallery (`#hanuman-bhakti`) |
 | `public/images/hanuman-ji-bhakti.webp` | `720 × 960` | Hanuman Ji seated reading Shri Ram Naam from a palm-leaf pothi beside diya & tulsi | Bhakti Library badge (`#bhakti-library-expanded`), Hanuman Bhakti Gallery (`#hanuman-bhakti`) |
+
+---
+
+## 3. 3D Model & PBR Texture Assets
+
+| Local Asset | Size | Source & Package | Verified License | Usage Location |
+|---|---|---|---|---|
+| `public/models/anatomical-hand-photorealistic.glb` | `8,351,612` bytes | Blender 5.3.1 sculpted & Cycles 2K-baked anatomical right hand (`Dakshina Hasta` chirality-repaired `det=+1`) + cotton sleeve cuff; derived from `anatomical-hand.glb` (MakeHuman/MPFB CC0) + Poly Haven `cotton_jersey` CC0 (`colormass, Rico Cilliers`) | `CC0 1.0 Universal` (https://polyhaven.com/license) | Primary Desktop 3D Japa Mala experience (`components/mala-3d-canvas.tsx`) |
+| `public/models/anatomical-hand-photorealistic-mobile.glb` | `3,978,524` bytes | Mobile-optimized (`1K` Cycles PBR textures + sculpted base geometry + cotton cuff) sibling of `anatomical-hand-photorealistic.glb` | `CC0 1.0 Universal` | Mobile 3D Japa Mala tier (`data-quality-tier="mobile"`) |
+| `public/models/rudraksha-five-mukhi.glb` | `853,376` bytes | Blender 5.3.1 sculpted 5-mukhi botanical *Elaeocarpus ganitrus* seed (`1,280` faces, `512x512` Cycles PBR) + Poly Haven `bark_brown_01` CC0 (`Rob Tuytel`, downloaded `2026-12-26`, `assets/cc0/PROVENANCE.json`) | `CC0 1.0 Universal` (https://polyhaven.com/license) | 108 counting beads + Sumēru bead (`InstancedMesh`) |
+| `public/textures/hand/`, `public/textures/rudraksha/`, `public/textures/cord/` | Various | Cycles-baked 2K/1K skin/nail/AO maps, 512px Rudraksha seed maps, and 512px cotton prayer cord maps (`cotton_jersey` CC0 + `studio_small_08` CC0 lighting by `Sergej Majboroda, Greg Zaal`, `assets/cc0/PROVENANCE.json`) | `CC0 1.0 Universal` | 3D PBR materials & mobile/desktop profiles |
+| `public/models/anatomical-hand.glb` | `506,476` bytes | Posable anatomical right hand — Innerscene (based on MakeHuman / MPFB body, skeleton & skin mesh; mirror verified at `chenzhiyong1994/model-space`, SHA-256 `d1705ec1317516e79deb5c5ce4ef34e69bf6315bba9025e8a7374fbd0c745f47`) | `CC0 1.0 Universal` (Public Domain, preserved at `public/models/ANATOMICAL_HAND_LICENSE.txt`) | Preserved Phase 17A.49 base & `?handModel=legacy` fallback (`components/mala-3d-canvas.tsx`) |
+| `public/models/webxr-right-hand.glb` | `94,004` bytes | `@webxr-input-profiles/assets` (`dist/profiles/generic-hand/right.glb`) — Immersive Web Working Group (`immersive-web/webxr-input-profiles`) | `MIT License` (Copyright 2019 Amazon, preserved at `public/models/LICENSE.txt`) | Preserved legacy 3D asset |

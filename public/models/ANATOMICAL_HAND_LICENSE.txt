@@ -1,0 +1,10 @@
+﻿CC0 1.0 Universal (Public Domain Dedication)
+
+Asset: public/models/anatomical-hand.glb
+Original Source: Posable anatomical right hand — Innerscene (https://www.innerscene.com/tools/library/3d-parts/posable-anatomical-right-hand-f6098b4f)
+Underlying Anatomy: MakeHuman / MPFB CC0 body, skeleton, and skin mesh
+SHA-256 (source & local copy): d1705ec1317516e79deb5c5ce4ef34e69bf6315bba9025e8a7374fbd0c745f47
+
+License Statement:
+To the extent possible under law, the authors dedicated this asset to the public domain under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+Obtained from verified MIT-licensed open-source mirror chenzhiyong1994/model-space (docs/asset-sources.md).
