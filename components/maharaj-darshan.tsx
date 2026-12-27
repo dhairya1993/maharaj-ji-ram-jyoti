@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Globe2, Moon, Sparkles, X } from 'lucide-react';
 
 type Language = 'en' | 'hi' | 'gu';
@@ -202,6 +202,25 @@ const copy = {
 export default function MaharajDarshan({ language }: { language: Language }) {
   const t = copy[language];
   const [activeItem, setActiveItem] = useState<DarshanItem | null>(null);
+  const lightboxCloseRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!activeItem) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusTimer = requestAnimationFrame(() => lightboxCloseRef.current?.focus());
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setActiveItem(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      cancelAnimationFrame(focusTimer);
+      window.removeEventListener('keydown', onKeyDown);
+      requestAnimationFrame(() => previousFocus?.focus());
+    };
+  }, [activeItem]);
 
   return (
     <>
@@ -343,7 +362,7 @@ export default function MaharajDarshan({ language }: { language: Language }) {
           }}
         >
           <div className="darshan-lightbox" role="dialog" aria-modal="true" aria-label={activeItem.caption[language]}>
-            <button type="button" className="modal-close" onClick={() => setActiveItem(null)} aria-label={t.close}>
+            <button ref={lightboxCloseRef} type="button" className="modal-close" onClick={() => setActiveItem(null)} aria-label={t.close}>
               <X size={18} />
             </button>
             <div className="darshan-lightbox-img-wrap">

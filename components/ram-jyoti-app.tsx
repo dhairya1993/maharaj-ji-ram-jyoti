@@ -106,7 +106,7 @@ const copy = {
     history: 'Your daily practice', historyText: 'Your personal Jaap record stays on this device in local mode, or syncs safely in cloud mode.',
     aboutTitle: 'A digital offering of remembrance', aboutText: 'Maharaj Ji Ram Jyoti is an independent, non-commercial seva project inspired by Neem Karoli Baba Maharaj Ji. Its simple intention is to encourage remembrance of Shri Ram and a life of love, kindness and service.',
     valuesTitle: 'A little remembrance, every day', value1: 'Remember Shri Ram', value1t: 'Make a quiet space for naam smaran in your day.', value2: 'Love and serve', value2t: 'Let remembrance become kindness towards others.', value3: 'No barriers to devotion', value3t: 'Start chanting without creating an account or paying anything.',
-    library: 'Bhakti library', libraryText: 'A searchable collection of devotional mantras, meanings and personal bookmarks.', planned: 'Coming in a future phase', footer: 'An independent devotional seva. Not an official website of any ashram or trust.', privacy: 'Your Jaap data is stored locally in this first version. It is not uploaded to a server.', language: 'Language', sound: 'Soft sound', soundOn: 'Sound on', soundOff: 'Sound off', made: 'Built with reverence and care', globalTitle: 'Global Ram Naam', globalText: 'A shared count of Jaap voluntarily recorded by signed-in devotees. Guest Jaap remains private on each device.', globalTotal: 'Community Jaap', globalToday: 'Today', globalPeople: 'Contributing accounts', globalNotConnected: 'The shared counter is not connected yet. It will become active after the Supabase project is configured.', globalSoftLaunch: 'Community Ram Naam totals are paused during this devotional soft launch and will open after verification. Your guest Jaap remains active privately on this device.', globalUnavailable: 'The shared counter is temporarily unavailable. Please try again later.', globalPrivacy: 'Only aggregate totals are public. Personal Jaap history is never displayed.',
+    library: 'Bhakti library', libraryText: 'A searchable collection of devotional mantras, meanings and personal bookmarks.', planned: 'Coming in a future phase', footer: 'An independent devotional seva. Not an official website of any ashram or trust.', privacy: 'Guest Jaap progress stays private on this device. Sign in optionally to sync across devices.', jyotiDesc: 'One mala (108 chants) illuminates one Digital Jyoti.', illuminatedLabel: 'illuminated', last7Days: 'Last 7 days', totalNaamLabel: 'total naam', closingTitle: 'May remembrance bring peace.', language: 'Language', sound: 'Soft sound', soundOn: 'Sound on', soundOff: 'Sound off', made: 'Built with reverence and care', globalTitle: 'Global Ram Naam', globalText: 'A shared count of Jaap voluntarily recorded by signed-in devotees. Guest Jaap remains private on each device.', globalTotal: 'Community Jaap', globalToday: 'Today', globalPeople: 'Contributing accounts', globalNotConnected: 'The shared counter is not connected yet. It will become active after the Supabase project is configured.', globalSoftLaunch: 'Community Ram Naam totals are paused during this devotional soft launch and will open after verification. Your guest Jaap remains active privately on this device.', globalUnavailable: 'The shared counter is temporarily unavailable. Please try again later.', globalPrivacy: 'Only aggregate totals are public. Personal Jaap history is never displayed.',
   },
   hi: {
     navJaap: 'राम नाम जाप', navAbout: 'सेवा के बारे में', navTeachings: 'महाराज जी',
@@ -119,7 +119,7 @@ const copy = {
     history: 'आपका दैनिक अभ्यास', historyText: 'आपका जाप रिकॉर्ड स्थानीय मोड में डिवाइस पर या क्लाउड मोड में आपके सत्र में सुरक्षित रहता है।',
     aboutTitle: 'स्मरण की एक डिजिटल भेंट', aboutText: 'महाराज जी राम ज्योति, नीम करोली बाबा महाराज जी से प्रेरित एक स्वतंत्र और गैर-व्यावसायिक सेवा परियोजना है। इसका सरल उद्देश्य श्री राम के स्मरण तथा प्रेम, करुणा और सेवा को प्रोत्साहित करना है।',
     valuesTitle: 'हर दिन थोड़ा सा स्मरण', value1: 'श्री राम का स्मरण', value1t: 'अपने दिन में नाम-स्मरण के लिए शांत समय निकालें।', value2: 'प्रेम और सेवा', value2t: 'स्मरण को दूसरों के प्रति करुणा में बदलें।', value3: 'भक्ति सबके लिए', value3t: 'बिना खाता बनाए या भुगतान किए जाप शुरू करें।',
-    library: 'भक्ति पुस्तकालय', libraryText: 'मंत्र, अर्थ और आपके निजी बुकमार्क के साथ खोजने योग्य भक्ति संग्रह।', planned: 'आने वाले चरण में', footer: 'एक स्वतंत्र भक्ति सेवा। किसी आश्रम या ट्रस्ट की आधिकारिक वेबसाइट नहीं।', privacy: 'इस प्रथम संस्करण में आपका जाप डेटा इसी डिवाइस पर सुरक्षित है। यह सर्वर पर अपलोड नहीं होता।', language: 'भाषा', sound: 'मधुर ध्वनि', soundOn: 'ध्वनि चालू', soundOff: 'ध्वनि बंद', made: 'श्रद्धा और सावधानी से निर्मित', globalTitle: 'वैश्विक राम नाम', globalText: 'यह उन भक्तों के जाप का सामूहिक आँकड़ा है जिन्होंने स्वेच्छा से अपने खाते से जाप दर्ज किया है। अतिथि जाप इसी डिवाइस पर निजी रहता है।', globalTotal: 'कुल सामुदायिक जाप', globalToday: 'आज', globalPeople: 'योगदान देने वाले खाते', globalNotConnected: 'साझा काउंटर अभी जुड़ा नहीं है। Supabase सेटअप के बाद यह सक्रिय होगा।', globalSoftLaunch: 'सामूहिक राम नाम संख्या इस भक्तिमय सॉफ्ट लॉन्च में अस्थायी रूप से बंद है और परीक्षण के बाद खुलेगी। आपका अतिथि जाप इसी डिवाइस पर सुरक्षित चलता है।', globalUnavailable: 'साझा काउंटर अभी उपलब्ध नहीं है। कृपया बाद में प्रयास करें।', globalPrivacy: 'केवल कुल आँकड़े सार्वजनिक हैं। किसी की निजी जाप-इतिहास नहीं दिखाई जाती।',
+    library: 'भक्ति पुस्तकालय', libraryText: 'मंत्र, अर्थ और आपके निजी बुकमार्क के साथ खोजने योग्य भक्ति संग्रह।', planned: 'आने वाले चरण में', footer: 'एक स्वतंत्र भक्ति सेवा। किसी आश्रम या ट्रस्ट की आधिकारिक वेबसाइट नहीं।', privacy: 'अतिथि मोड में आपका जाप इसी डिवाइस पर निजी रहता है। अन्य डिवाइस पर सिंक करने के लिए वैकल्पिक रूप से साइन इन करें।', jyotiDesc: '108 नाम-स्मरण पूर्ण होने पर एक डिजिटल ज्योति प्रज्वलित होती है।', illuminatedLabel: 'प्रज्वलित', last7Days: 'पिछले 7 दिन', totalNaamLabel: 'कुल नाम', closingTitle: 'स्मरण से जीवन में शांति आए।', language: 'भाषा', sound: 'मधुर ध्वनि', soundOn: 'ध्वनि चालू', soundOff: 'ध्वनि बंद', made: 'श्रद्धा और सावधानी से निर्मित', globalTitle: 'वैश्विक राम नाम', globalText: 'यह उन भक्तों के जाप का सामूहिक आँकड़ा है जिन्होंने स्वेच्छा से अपने खाते से जाप दर्ज किया है। अतिथि जाप इसी डिवाइस पर निजी रहता है।', globalTotal: 'कुल सामुदायिक जाप', globalToday: 'आज', globalPeople: 'योगदान देने वाले खाते', globalNotConnected: 'साझा काउंटर अभी जुड़ा नहीं है। Supabase सेटअप के बाद यह सक्रिय होगा।', globalSoftLaunch: 'सामूहिक राम नाम संख्या इस भक्तिमय सॉफ्ट लॉन्च में अस्थायी रूप से बंद है और परीक्षण के बाद खुलेगी। आपका अतिथि जाप इसी डिवाइस पर सुरक्षित चलता है।', globalUnavailable: 'साझा काउंटर अभी उपलब्ध नहीं है। कृपया बाद में प्रयास करें।', globalPrivacy: 'केवल कुल आँकड़े सार्वजनिक हैं। किसी की निजी जाप-इतिहास नहीं दिखाई जाती।',
   },
   gu: {
     navJaap: 'રામ નામ જાપ', navAbout: 'સેવા વિશે', navTeachings: 'મહારાજજી',
@@ -132,7 +132,7 @@ const copy = {
     history: 'તમારો દૈનિક અભ્યાસ', historyText: 'તમારો જાપ રેકોર્ડ સ્થાનિક મોડમાં આ ડિવાઇસમાં અથવા ક્લાઉડ મોડમાં સુરક્ષિત રહે છે.',
     aboutTitle: 'સ્મરણની એક ડિજિટલ ભેટ', aboutText: 'મહારાજ જી રામ જ્યોતિ એ નીમ કરોલી બાબા મહારાજજીથી પ્રેરિત સ્વતંત્ર અને બિન-વ્યાવસાયિક સેવા પ્રોજેક્ટ છે. તેનો સરળ હેતુ શ્રી રામના સ્મરણ તથા પ્રેમ, કરુણા અને સેવાની ભાવનાને પ્રોત્સાહિત કરવાનો છે.',
     valuesTitle: 'દરરોજ થોડું સ્મરણ', value1: 'શ્રી રામનું સ્મરણ', value1t: 'તમારા દિવસમાં નામસ્મરણ માટે શાંત સમય કાઢો.', value2: 'પ્રેમ અને સેવા', value2t: 'સ્મરણને બીજાઓ પ્રત્યેની કરુણામાં ફેરવો.', value3: 'ભક્તિ સૌ માટે', value3t: 'એકાઉન્ટ બનાવ્યા કે પૈસા ચૂકવ્યા વિના જાપ શરૂ કરો.',
-    library: 'ભક્તિ ગ્રંથાલય', libraryText: 'મંત્ર, અર્થ અને તમારા વ્યક્તિગત બુકમાર્ક સાથે શોધી શકાય તેવું ભક્તિ ગ્રંથાલય.', planned: 'આગામી તબક્કામાં', footer: 'એક સ્વતંત્ર ભક્તિ સેવા. કોઈ આશ્રમ કે ટ્રસ્ટની સત્તાવાર વેબસાઇટ નથી.', privacy: 'આ પ્રથમ આવૃત્તિમાં તમારો જાપ ડેટા આ જ ડિવાઇસમાં સુરક્ષિત છે. તે સર્વર પર અપલોડ થતો નથી.', language: 'ભાષા', sound: 'મધુર ધ્વનિ', soundOn: 'ધ્વનિ ચાલુ', soundOff: 'ધ્વનિ બંધ', made: 'શ્રદ્ધા અને કાળજીથી બનાવેલી', globalTitle: 'વૈશ્વિક રામ નામ', globalText: 'આ એવા ભક્તોના જાપની સંયુક્ત ગણતરી છે જેમણે પોતાના એકાઉન્ટ દ્વારા સ્વેચ્છાએ જાપ નોંધાવ્યો છે. ગેસ્ટ જાપ દરેક ડિવાઇસમાં ખાનગી રહે છે.', globalTotal: 'કુલ સામૂહિક જાપ', globalToday: 'આજે', globalPeople: 'યોગદાન આપતા એકાઉન્ટ', globalNotConnected: 'સામૂહિક કાઉન્ટર હજી જોડાયેલું નથી. Supabase સેટઅપ થયા પછી તે સક્રિય થશે.', globalSoftLaunch: 'આ ભક્તિમય સૉફ્ટ લૉન્ચ દરમિયાન સામૂહિક રામ નામ ગણતરી અસ્થાયી રૂપે બંધ છે અને ચકાસણી પછી ખુલશે. તમારો ગેસ્ટ જાપ આ ડિવાઇસમાં સુરક્ષિત ચાલે છે.', globalUnavailable: 'સામૂહિક કાઉન્ટર અત્યારે ઉપલબ્ધ નથી. કૃપા કરીને પછી પ્રયાસ કરો.', globalPrivacy: 'માત્ર કુલ આંકડા જાહેર છે. કોઈનો વ્યક્તિગત જાપ ઇતિહાસ બતાવવામાં આવતો નથી.',
+    library: 'ભક્તિ ગ્રંથાલય', libraryText: 'મંત્ર, અર્થ અને તમારા વ્યક્તિગત બુકમાર્ક સાથે શોધી શકાય તેવું ભક્તિ ગ્રંથાલય.', planned: 'આગામી તબક્કામાં', footer: 'એક સ્વતંત્ર ભક્તિ સેવા. કોઈ આશ્રમ કે ટ્રસ્ટની સત્તાવાર વેબસાઇટ નથી.', privacy: 'ગેસ્ટ મોડમાં તમારો જાપ આ ડિવાઇસમાં ખાનગી રહે છે. અન્ય ડિવાઇસ પર સિંક કરવા માટે વૈકલ્પિક રીતે સાઇન ઇન કરો.', jyotiDesc: '108 નામસ્મરણ પૂર્ણ થતાં એક ડિજિટલ જ્યોતિ પ્રગટે છે.', illuminatedLabel: 'પ્રગટાવેલ', last7Days: 'છેલ્લા 7 દિવસ', totalNaamLabel: 'કુલ નામ', closingTitle: 'સ્મરણથી જીવનમાં શાંતિ વ્યાપે.', language: 'ભાષા', sound: 'મધુર ધ્વનિ', soundOn: 'ધ્વનિ ચાલુ', soundOff: 'ધ્વનિ બંધ', made: 'શ્રદ્ધા અને કાળજીથી બનાવેલી', globalTitle: 'વૈશ્વિક રામ નામ', globalText: 'આ એવા ભક્તોના જાપની સંયુક્ત ગણતરી છે જેમણે પોતાના એકાઉન્ટ દ્વારા સ્વેચ્છાએ જાપ નોંધાવ્યો છે. ગેસ્ટ જાપ દરેક ડિવાઇસમાં ખાનગી રહે છે.', globalTotal: 'કુલ સામૂહિક જાપ', globalToday: 'આજે', globalPeople: 'યોગદાન આપતા એકાઉન્ટ', globalNotConnected: 'સામૂહિક કાઉન્ટર હજી જોડાયેલું નથી. Supabase સેટઅપ થયા પછી તે સક્રિય થશે.', globalSoftLaunch: 'આ ભક્તિમય સૉફ્ટ લૉન્ચ દરમિયાન સામૂહિક રામ નામ ગણતરી અસ્થાયી રૂપે બંધ છે અને ચકાસણી પછી ખુલશે. તમારો ગેસ્ટ જાપ આ ડિવાઇસમાં સુરક્ષિત ચાલે છે.', globalUnavailable: 'સામૂહિક કાઉન્ટર અત્યારે ઉપલબ્ધ નથી. કૃપા કરીને પછી પ્રયાસ કરો.', globalPrivacy: 'માત્ર કુલ આંકડા જાહેર છે. કોઈનો વ્યક્તિગત જાપ ઇતિહાસ બતાવવામાં આવતો નથી.',
   },
 } satisfies Record<Language, Record<string, string>>;
 
@@ -185,6 +185,18 @@ export default function RamJyotiApp() {
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+
+  useEffect(() => {
+    if (!showComplete) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setShowComplete(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showComplete]);
 
   useEffect(() => {
     if (!transferModalOpen) return;
@@ -607,6 +619,18 @@ export default function RamJyotiApp() {
       window.removeEventListener('mrj-personal-data-restored', restorePersonalState);
     };
   }, [session]);
+
+  useEffect(() => {
+    if (!showComplete) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setShowComplete(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showComplete]);
 
   useEffect(() => {
     if (!transferModalOpen) return;
@@ -1410,7 +1434,7 @@ export default function RamJyotiApp() {
                 <span>{language === 'gu' ? 'શ્રી રામ નામ સ્મરણની ભક્તિમય પ્રેરણા' : language === 'hi' ? 'श्री राम नाम स्मरण की शांत प्रेरणा' : 'Peaceful devotion in remembrance of Shri Ram'}</span>
               </figcaption>
             </figure>
-            <div className="aside-card diya-card"><div className="diya-scene"><div className="diya-halo"><span className="diya-flame" /></div><div className="diya-bowl" /><div className="diya-reflection" /></div><div className="aside-card-copy"><span className="section-kicker">ONE MALA · ONE LIGHT</span><h3>{t.jyoti}</h3><p>108 naam smaran ke baad ek digital jyoti.</p><div className="diya-count"><Flame size={16} />{formatNumber(state.totalJyoti, language)} <span>illuminated</span></div></div></div>
+            <div className="aside-card diya-card"><div className="diya-scene"><div className="diya-halo"><span className="diya-flame" /></div><div className="diya-bowl" /><div className="diya-reflection" /></div><div className="aside-card-copy"><span className="section-kicker">ONE MALA · ONE LIGHT</span><h3>{t.jyoti}</h3><p>{t.jyotiDesc}</p><div className="diya-count"><Flame size={16} />{formatNumber(state.totalJyoti, language)} <span>{t.illuminatedLabel}</span></div></div></div>
             <div className="aside-card practice-card"><div className="practice-icon"><Heart size={19} /></div><h3>{t.valuesTitle}</h3><p>{t.value1t}</p><p>{t.value2t}</p><p>{t.value3t}</p></div>
           </aside>
         </div>
@@ -1418,7 +1442,7 @@ export default function RamJyotiApp() {
 
       <section className="section history-section" id="history">
         <div className="section-heading compact-heading"><span className="section-kicker">YOUR PERSONAL JOURNEY</span><h2>{t.history}</h2><p>{t.historyText}</p></div>
-        <div className="history-card"><div className="history-title"><div><CalendarDays size={18} /><strong>Last 7 days</strong></div><span>{formatNumber(state.totalJaap, language)} total naam</span></div><div className="week-chart">{recentDays.map((day) => <div className="chart-day" key={day.key}><div className="chart-bar-wrap"><div className="chart-bar" style={{ height: `${Math.max(day.count > 0 ? 7 : 2, (day.count / maxRecent) * 100)}%` }} title={`${day.count} Jaap`} /></div><small>{day.label}</small><b>{formatNumber(day.count, language)}</b></div>)}</div></div>
+        <div className="history-card"><div className="history-title"><div><CalendarDays size={18} /><strong>{t.last7Days}</strong></div><span>{formatNumber(state.totalJaap, language)} {t.totalNaamLabel}</span></div><div className="week-chart">{recentDays.map((day) => <div className="chart-day" key={day.key}><div className="chart-bar-wrap"><div className="chart-bar" style={{ height: `${Math.max(day.count > 0 ? 7 : 2, (day.count / maxRecent) * 100)}%` }} title={`${day.count} Jaap`} /></div><small>{day.label}</small><b>{formatNumber(day.count, language)}</b></div>)}</div></div>
         <p className="privacy-note"><ShieldCheck size={14} />{registeredSession ? (language === 'gu' ? 'તમારો જાપ ઇતિહાસ તમારા એકાઉન્ટમાં સુરક્ષિત છે અને ફક્ત તમને જ દેખાય છે.' : language === 'hi' ? 'आपका जाप इतिहास आपके खाते में सुरक्षित है और केवल आपको दिखाई देता है।' : 'Your Jaap history is securely saved to your account and visible only to you.') : isGuestCloud ? (language === 'gu' ? 'ગેસ્ટ જાપ આ બ્રાઉઝર સેશન માટે ક્લાઉડમાં રહે છે; બ્રાઉઝર ડેટા ભૂંસાય તો તે પાછો નહીં મળે. કાયમી સુરક્ષા માટે સાઇન ઇન કરો.' : language === 'hi' ? 'अतिथि जाप इस ब्राउज़र सत्र के लिए क्लाउड में सहेजे गए हैं; ब्राउज़र डेटा हटने पर यह खो सकते हैं। स्थायी सुरक्षा के लिए लॉग इन करें।' : 'Guest Jaap are stored in this browser cloud session only and may not be recoverable if browser data is lost. Sign in to protect progress across devices.') : t.privacy}</p>
       </section>
 
@@ -1434,7 +1458,7 @@ export default function RamJyotiApp() {
       <PhaseEightJournal language={language} />
       <PhaseNineAudio language={language} />
 
-      <section className="closing-section"><div className="closing-lamp"><Flame size={29} /></div><p className="closing-mantra">श्री राम जय राम जय जय राम</p><h2>May remembrance bring peace.</h2><p>प्रेम करो · सेवा करो · राम नाम लो</p><button className="button button-light" onClick={() => scrollTo('jaap')}>{t.start}<span>↑</span></button></section>
+      <section className="closing-section"><div className="closing-lamp"><Flame size={29} /></div><p className="closing-mantra">श्री राम जय राम जय जय राम</p><h2>{t.closingTitle}</h2><p>प्रेम करो · सेवा करो · राम नाम लो</p><button className="button button-light" onClick={() => scrollTo('jaap')}>{t.start}<span>↑</span></button></section>
 
       {accountMessage && <div className="account-alert" role="status"><ShieldCheck size={15} />{accountMessage}<button onClick={() => setAccountMessage('')} aria-label="Dismiss">×</button></div>}
       <footer className="site-footer">
@@ -1445,7 +1469,7 @@ export default function RamJyotiApp() {
         <div className="footer-bottom"><span>© {mountedYear ?? 2026} Maharaj Ji Ram Jyoti · {t.made}</span><span>राम राम 🙏</span></div>
       </footer>
 
-      {showComplete && <div className="modal-backdrop" role="presentation"><div className="completion-modal" role="dialog" aria-modal="true" aria-labelledby="complete-title"><button className="modal-close" onClick={() => setShowComplete(false)} aria-label={t.close}><X size={18} /></button><div className="completion-glow"><Flame size={54} /></div><span className="section-kicker">108 · MALA COMPLETED</span><h2 id="complete-title">{t.completeTitle}</h2><p>{t.completeText}</p><div className="completion-total"><span>{formatNumber(state.totalJyoti, language)}</span><small>{t.jyoti}</small></div><button className="button button-primary" onClick={() => setShowComplete(false)}>{t.continue}</button></div></div>}
+      {showComplete && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowComplete(false); }}><div className="completion-modal" role="dialog" aria-modal="true" aria-labelledby="complete-title"><button className="modal-close" onClick={() => setShowComplete(false)} aria-label={t.close}><X size={18} /></button><div className="completion-glow"><Flame size={54} /></div><span className="section-kicker">108 · MALA COMPLETED</span><h2 id="complete-title">{t.completeTitle}</h2><p>{t.completeText}</p><div className="completion-total"><span>{formatNumber(state.totalJyoti, language)}</span><small>{t.jyoti}</small></div><button className="button button-primary" onClick={() => setShowComplete(false)}>{t.continue}</button></div></div>}
       {transferModalOpen && registeredSession && pendingTransfer && (() => {
         const mergedPreview = computeMergedJaapPreview(transferAccountSnapshot, pendingTransfer.snapshot);
         const hasConflict = transferAccountSnapshot.totalJaap > 0;
