@@ -1,3 +1,5 @@
+import { resolveSupabasePublicConfig } from '@/lib/supabase-health.js';
+
 export type GlobalJaapTotals = {
   total_jaap: number;
   total_mala: number;
@@ -12,20 +14,15 @@ export type GlobalJaapResult =
 
 /**
  * Reads aggregate-only community totals from a Supabase RPC.
- * This uses only the public anon key; no privileged key is allowed in the browser.
+ * This uses only the public anon or publishable key; no privileged key is allowed in the browser.
  */
 export async function fetchGlobalJaapTotals(): Promise<GlobalJaapResult> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, '');
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
-  if (!url || !anonKey) return { configured: false, totals: null, message: 'not_configured' };
-  try {
-    const parsed = new URL(url);
-    if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.username || parsed.password) {
-      return { configured: false, totals: null, message: 'not_configured' };
-    }
-  } catch {
-    return { configured: false, totals: null, message: 'not_configured' };
-  }
+  const { url, key: anonKey, configured } = resolveSupabasePublicConfig({
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    publishableKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+  });
+  if (!configured) return { configured: false, totals: null, message: 'not_configured' };
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);

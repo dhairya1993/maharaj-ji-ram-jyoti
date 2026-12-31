@@ -1,4 +1,5 @@
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
+import { resolveSupabasePublicConfig } from '@/lib/supabase-health.js';
 import type { JaapState } from '@/lib/types';
 
 export type RamJyotiSession = Session;
@@ -127,28 +128,27 @@ export type CloudJaapStats = {
   dailyCounts: Record<string, number>;
 };
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, '') ?? '';
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? '';
 let browserClient: SupabaseClient<Database> | null = null;
+let cachedClientSignature = '';
 
-function isValidSupabaseUrl(value: string) {
-  if (!value) return false;
-  try {
-    const parsed = new URL(value);
-    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password;
-  } catch {
-    return false;
-  }
+function readBrowserSupabaseConfig() {
+  return resolveSupabasePublicConfig({
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    publishableKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+  });
 }
 
 export function isSupabaseConfigured() {
-  return Boolean(isValidSupabaseUrl(supabaseUrl) && supabaseAnonKey);
+  return readBrowserSupabaseConfig().configured;
 }
 
 export function getSupabaseBrowserClient() {
-  if (!isSupabaseConfigured()) return null;
-  if (!browserClient) {
-    browserClient = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+  const config = readBrowserSupabaseConfig();
+  if (!config.configured) return null;
+  const signature = `${config.url}::${config.key}`;
+  if (!browserClient || cachedClientSignature !== signature) {
+    browserClient = createClient<Database>(config.url, config.key, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
@@ -156,6 +156,7 @@ export function getSupabaseBrowserClient() {
         flowType: 'pkce',
       },
     });
+    cachedClientSignature = signature;
   }
   return browserClient;
 }
