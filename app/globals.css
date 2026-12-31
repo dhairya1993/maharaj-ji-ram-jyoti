@@ -232,11 +232,17 @@
 .privacy-card a{color:var(--gold-deep);text-decoration:underline;text-underline-offset:3px}
 .privacy-card code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;background:#f4efe4;color:var(--forest);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
 @media(max-width:650px){
+  .privacy-shell .site-header{height:auto;min-height:64px;padding:10px 14px;flex-wrap:wrap;gap:8px 10px}
+  .privacy-shell .brand{gap:8px}
+  .privacy-shell .brand-copy strong{font-size:10px}
+  .privacy-shell .brand-copy small{font-size:9px;letter-spacing:3px}
+  .privacy-home-link{min-height:36px;padding:6px 11px;font-size:11px;gap:6px;white-space:normal;text-align:center}
   .privacy-hero{padding:36px 17px 32px}
   .privacy-page-main{padding:26px 16px 48px}
   .privacy-toc{padding:16px 18px}
   .privacy-toc ul{grid-template-columns:1fr}
   .privacy-card{padding:19px 17px}
   .privacy-card h2{font-size:19px}
-  .privacy-home-link span:last-child{max-width:130px;overflow:hidden;text-overflow:ellipsis}
 }
+.auth-backdrop{min-height:100vh;min-height:100dvh;overflow-y:auto;overscroll-behavior:contain;padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+.auth-dialog{margin:auto;max-height:calc(100dvh - 36px)}

@@ -10,6 +10,40 @@ import {
 import { validateAuthCredentials, validateRecoveryPassword } from '@/lib/auth-recovery.js';
 import { toSafeUserError } from '@/lib/error-safety.js';
 
+export function isAuthFlagEnabled(value: string | undefined): boolean {
+  return typeof value === 'string' && value.trim() === 'true';
+}
+
+export function resolveAuthFlags(
+  googleOAuthValue: string | undefined = process.env.NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH,
+  emailAuthValue: string | undefined = process.env.NEXT_PUBLIC_ENABLE_EMAIL_AUTH,
+) {
+  return {
+    googleOAuthEnabled: isAuthFlagEnabled(googleOAuthValue),
+    emailAuthEnabled: isAuthFlagEnabled(emailAuthValue),
+  };
+}
+
+export async function attemptGoogleSignIn(
+  googleOAuthEnabled: boolean,
+  triggerOAuth: () => Promise<void> = beginGoogleSignIn,
+) {
+  if (!googleOAuthEnabled) {
+    throw new Error('Google sign-in is disabled in this environment.');
+  }
+  await triggerOAuth();
+}
+
+export async function attemptEmailAuth<T>(
+  emailAuthEnabled: boolean,
+  triggerEmailAuth: () => Promise<T>,
+): Promise<T> {
+  if (!emailAuthEnabled) {
+    throw new Error('Email sign-in is disabled in this environment.');
+  }
+  return triggerEmailAuth();
+}
+
 declare global {
   interface Window {
     turnstile?: {
@@ -72,6 +106,7 @@ type Props = {
   onClearRecovery?: () => void;
   authError?: string;
   onClearAuthError?: () => void;
+  initialOpen?: boolean;
 };
 
 const labels = {
@@ -106,6 +141,7 @@ const labels = {
     captchaLabel: 'Security verification',
     captchaRequired: 'Please complete the security check before continuing.',
     captchaLoadError: 'Security check could not load. Please reload or check your connection.',
+    disabledNotice: 'Account sign-in is currently unavailable in this environment. Guest Jaap remains available.',
     emailDisabledNote: 'Email sign-in and password registration are currently disabled. Guest Ram Naam Jaap remains active on this device.',
     guestCloudNotice: 'Temporary guest cloud session is active for this browser. Guest data may not be recoverable if browser data or session storage is cleared. Create an account or sign in to preserve progress across devices.',
   },
@@ -140,6 +176,7 @@ const labels = {
     captchaLabel: 'सुरक्षा सत्यापन',
     captchaRequired: 'आगे बढ़ने से पहले कृपया सुरक्षा जांच पूरी करें।',
     captchaLoadError: 'सुरक्षा जांच लोड नहीं हो सकी। कृपया पृष्ठ रीलोड करें या नेटवर्क जांचें।',
+    disabledNotice: 'इस वातावरण में अभी खाता साइन-इन उपलब्ध नहीं है। अतिथि जाप हमेशा उपलब्ध है।',
     emailDisabledNote: 'ईमेल लॉग इन और नया खाता पंजीकरण अभी बंद हैं। इस डिवाइस पर अतिथि राम नाम जाप सक्रिय है।',
     guestCloudNotice: 'इस ब्राउज़र के लिए अस्थायी अतिथि क्लाउड सत्र सक्रिय है। ब्राउज़र डेटा या सत्र हटने पर अतिथि डेटा पुनर्प्राप्त नहीं हो सकेगा। सभी डिवाइस पर सुरक्षित रखने के लिए खाता बनाएँ या लॉग इन करें।',
   },
@@ -174,6 +211,7 @@ const labels = {
     captchaLabel: 'સુરક્ષા ચકાસણી',
     captchaRequired: 'આગળ વધતાં પહેલાં કૃપા કરીને સુરક્ષા ચકાસણી પૂર્ણ કરો.',
     captchaLoadError: 'સુરક્ષા ચકાસણી લોડ થઈ શકી નથી. કૃપા કરીને પેજ રિલોડ કરો અથવા નેટવર્ક તપાસો.',
+    disabledNotice: 'આ વાતાવરણમાં હાલ એકાઉન્ટ સાઇન-ઇન ઉપલબ્ધ નથી. ગેસ્ટ જાપ હંમેશાં ઉપલબ્ધ છે.',
     emailDisabledNote: 'ઈમેલ લૉગિન અને નવું એકાઉન્ટ નોંધણી હાલ બંધ છે. આ ડિવાઇસ પર ગેસ્ટ રામ નામ જાપ સક્રિય છે.',
     guestCloudNotice: 'આ બ્રાઉઝર માટે હંગામી ગેસ્ટ ક્લાઉડ સેશન સક્રિય છે. બ્રાઉઝર ડેટા અથવા સેશન ભૂંસાય તો ગેસ્ટ ડેટા પાછો મેળવી શકાશે નહીં. બધા ડિવાઇસ પર સુરક્ષિત રાખવા એકાઉન્ટ બનાવો અથવા લૉગિન કરો.',
   },
@@ -268,9 +306,10 @@ export default function AccountControl({
   onClearRecovery,
   authError = '',
   onClearAuthError,
+  initialOpen = false,
 }: Props) {
   const t = labels[language];
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const [mode, setMode] = useState<'in' | 'up' | 'forgot'>('in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -337,7 +376,7 @@ export default function AccountControl({
     setInvalidFields({});
     if (recoveryState !== 'none') onClearRecovery?.();
     if (authError) onClearAuthError?.();
-    requestAnimationFrame(() => triggerRef.current?.focus());
+    requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
   }
 
   function switchAuthMode(nextMode: 'in' | 'up' | 'forgot') {
@@ -416,6 +455,41 @@ export default function AccountControl({
   }, [isOpen, isRecoveryReady]);
 
   useEffect(() => {
+    if (!isOpen || typeof document === 'undefined' || typeof window === 'undefined') return;
+    const savedScrollY = window.scrollY;
+    const previousHtmlOverflow = document.documentElement.style.overflow;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousBodyPosition = document.body.style.position;
+    const previousBodyTop = document.body.style.top;
+    const previousBodyLeft = document.body.style.left;
+    const previousBodyRight = document.body.style.right;
+    const previousBodyWidth = document.body.style.width;
+
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    document.body.style.position = 'fixed';
+    document.body.style.top = `-${savedScrollY}px`;
+    document.body.style.left = '0';
+    document.body.style.right = '0';
+    document.body.style.width = '100%';
+
+    return () => {
+      const previousScrollBehavior = document.documentElement.style.scrollBehavior;
+      document.documentElement.style.scrollBehavior = 'auto';
+      document.documentElement.style.overflow = previousHtmlOverflow;
+      document.body.style.overflow = previousBodyOverflow;
+      document.body.style.position = previousBodyPosition;
+      document.body.style.top = previousBodyTop;
+      document.body.style.left = previousBodyLeft;
+      document.body.style.right = previousBodyRight;
+      document.body.style.width = previousBodyWidth;
+      void document.documentElement.offsetHeight;
+      window.scrollTo(0, savedScrollY);
+      document.documentElement.style.scrollBehavior = previousScrollBehavior;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -425,7 +499,7 @@ export default function AccountControl({
         setInvalidFields({});
         if (recoveryState !== 'none') onClearRecovery?.();
         if (authError) onClearAuthError?.();
-        requestAnimationFrame(() => triggerRef.current?.focus());
+        requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
         return;
       }
       if (event.key === 'Tab' && dialogRef.current) {
@@ -478,33 +552,35 @@ export default function AccountControl({
     setBusy(true); setMessage(''); setError(false); setInvalidFields({});
     const submittedCaptcha = turnstileSiteKey ? captchaToken : undefined;
     try {
-      if (activeMode === 'forgot') {
-        await requestPasswordReset(email.trim(), submittedCaptcha);
-        setMessage(t.forgotSent);
-        if (recoveryState !== 'none') {
-          setOpen(true);
-          onClearRecovery?.();
-        }
-      } else if (activeMode === 'in') {
-        await onBeforeAuthSwitch?.();
-        const next = await signInWithEmail(email.trim(), password, submittedCaptcha);
-        await onAuthenticated(next);
-        resetSensitiveFields();
-        setOpen(false);
-        requestAnimationFrame(() => triggerRef.current?.focus());
-      } else {
-        await onBeforeAuthSwitch?.();
-        const result = await signUpWithEmail(email.trim(), password, submittedCaptcha);
-        if (result.session) {
-          await onAuthenticated(result.session);
+      await attemptEmailAuth(emailAuthEnabled, async () => {
+        if (activeMode === 'forgot') {
+          await requestPasswordReset(email.trim(), submittedCaptcha);
+          setMessage(t.forgotSent);
+          if (recoveryState !== 'none') {
+            setOpen(true);
+            onClearRecovery?.();
+          }
+        } else if (activeMode === 'in') {
+          await onBeforeAuthSwitch?.();
+          const next = await signInWithEmail(email.trim(), password, submittedCaptcha);
+          await onAuthenticated(next);
           resetSensitiveFields();
           setOpen(false);
           requestAnimationFrame(() => triggerRef.current?.focus());
         } else {
-          resetSensitiveFields();
-          setMessage(t.confirm);
+          await onBeforeAuthSwitch?.();
+          const result = await signUpWithEmail(email.trim(), password, submittedCaptcha);
+          if (result.session) {
+            await onAuthenticated(result.session);
+            resetSensitiveFields();
+            setOpen(false);
+            requestAnimationFrame(() => triggerRef.current?.focus());
+          } else {
+            resetSensitiveFields();
+            setMessage(t.confirm);
+          }
         }
-      }
+      });
     } catch (e) {
       setError(true);
       setInvalidFields({ email: true, password: activeMode !== 'forgot' });
@@ -554,23 +630,13 @@ export default function AccountControl({
     finally { setBusy(false); }
   }
 
-  return <>
-    <button
-      ref={triggerRef}
-      type="button"
-      className={`account-trigger ${session ? 'is-signed-in' : ''}`}
-      aria-label={triggerAriaLabel}
-      onClick={() => { setOpen(true); setMessage(''); setError(false); setInvalidFields({}); if (authError) onClearAuthError?.(); }}
-    >
-      <UserRound size={15} aria-hidden="true" /> <span>{emailHandle}</span>
-    </button>
-    {isOpen && typeof document !== 'undefined' && createPortal(<div className="auth-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }}>
+  const modalMarkup = isOpen ? <div className="auth-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }}>
       <section ref={dialogRef} className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title">
         <button type="button" className="auth-close" onClick={closeModal} aria-label={t.close}><X size={18} aria-hidden="true" /></button>
         <div className="auth-symbol" aria-hidden="true">{isRecoveryReady || activeMode === 'forgot' ? <KeyRound size={24} /> : <ShieldCheck size={25} />}</div>
         <span className="section-kicker">MAHARAJ JI RAM JYOTI</span>
         <h2 id="auth-title">
-          {isRecoveryReady ? t.recoveryTitle : session ? t.account : activeMode === 'forgot' ? t.forgotTitle : activeMode === 'in' ? t.signIn : t.create}
+          {isRecoveryReady ? t.recoveryTitle : session ? t.account : (!googleOAuthEnabled && !emailAuthEnabled) ? t.account : activeMode === 'forgot' ? t.forgotTitle : !emailAuthEnabled ? t.signIn : mode === 'in' ? t.signIn : t.create}
         </h2>
         {isRecoveryReady && session ? <>
           <p className="auth-description">{t.recoveryDesc}</p>
@@ -631,7 +697,7 @@ export default function AccountControl({
           )}
           {!isSupabaseConfigured() ? <div className="auth-setup"><ShieldCheck size={17} aria-hidden="true" /><p>{softLaunch ? t.softLaunchSetup : t.setup}</p></div> : <>
             {googleOAuthEnabled && activeMode !== 'forgot' && <>
-              <button type="button" className="button auth-google" disabled={busy} onClick={async () => { if (busy) return; try { setBusy(true); await onBeforeAuthSwitch?.(); await beginGoogleSignIn(); } catch (e) { setBusy(false); setError(true); setMessage(toSafeUserError(e, t.error)); } }}><span className="google-g">G</span>{t.google}</button>
+              <button type="button" className="button auth-google" disabled={busy} onClick={async () => { if (busy) return; try { setBusy(true); await attemptGoogleSignIn(googleOAuthEnabled, async () => { await onBeforeAuthSwitch?.(); await beginGoogleSignIn(); }); } catch (e) { setBusy(false); setError(true); setMessage(toSafeUserError(e, t.error)); } }}><span className="google-g">G</span>{t.google}</button>
               {emailAuthEnabled && <div className="auth-divider"><span />OR<span /></div>}
             </>}
             {emailAuthEnabled ? <>
@@ -698,13 +764,25 @@ export default function AccountControl({
                 {activeMode === 'forgot' ? t.backToSignIn : activeMode === 'in' ? t.switchUp : t.switchIn}
               </button>
             </> : !googleOAuthEnabled && (
-              <div className="auth-setup"><ShieldCheck size={17} aria-hidden="true" /><p>{t.emailDisabledNote}</p></div>
+              <div className="auth-setup"><ShieldCheck size={17} aria-hidden="true" /><p>{t.disabledNotice}</p></div>
             )}
           </>}
         </>}
         {visibleMessage && <p id="auth-error-message" className={`auth-message ${isErrorBanner ? 'is-error' : ''}`} role="status" aria-live="polite">{visibleMessage}</p>}
         <p className="auth-footnote">{session ? t.signedFooter : t.guest}</p>
       </section>
-    </div>, document.body)}
+    </div> : null;
+
+  return <>
+    <button
+      ref={triggerRef}
+      type="button"
+      className={`account-trigger ${session ? 'is-signed-in' : ''}`}
+      aria-label={triggerAriaLabel}
+      onClick={() => { setOpen(true); setMessage(''); setError(false); setInvalidFields({}); if (authError) onClearAuthError?.(); }}
+    >
+      <UserRound size={15} aria-hidden="true" /> <span>{emailHandle}</span>
+    </button>
+    {modalMarkup && (typeof document !== 'undefined' ? createPortal(modalMarkup, document.body) : modalMarkup)}
   </>;
 }

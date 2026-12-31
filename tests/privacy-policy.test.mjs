@@ -49,12 +49,14 @@ test('/privacy page states only verified privacy, storage, OAuth, and deletion p
   assert.doesNotMatch(privacyPage, /GDPR compliant|CCPA compliant|support@|@gmail\.com|100% secure/i);
 });
 
-test('home footer includes accessible trilingual links to /privacy', () => {
+test('home footer includes accessible trilingual links to /privacy and #privacy-controls', () => {
   assert.match(ramJyotiApp, /import Link from 'next\/link';/);
   assert.match(ramJyotiApp, /privacyPolicy:\s*'Privacy Policy'/);
   assert.match(ramJyotiApp, /privacyPolicy:\s*'गोपनीयता नीति'/);
   assert.match(ramJyotiApp, /privacyPolicy:\s*'ગોપનીયતા નીતિ'/);
   assert.match(ramJyotiApp, /<Link href="\/privacy">\{t\.privacyPolicy\}<\/Link>/);
+  assert.match(ramJyotiApp, /<a href="#privacy-controls">/);
+  assert.match(privacyPage, /Download my data/);
 });
 
 test('responsive Privacy Policy CSS uses canonical ivory/forest/gold design system tokens', () => {

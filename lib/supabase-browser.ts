@@ -2,7 +2,8 @@ import { createClient, type Session, type SupabaseClient } from '@supabase/supab
 import type { JaapState } from '@/lib/types';
 import { buildAuthCaptchaOptions, getTurnstileSiteKey, isAnonymousAuthFlagEnabled, isEmailAuthFlagEnabled, isTurnstileEnabled, resolveAuthRedirectUrl } from './auth-recovery.js';
 import { resolveConfiguredSiteUrl } from './site-url.js';
-import { isSoftLaunchMode, isValidSupabaseOrigin } from './soft-launch.js';
+import { isSoftLaunchMode } from './soft-launch.js';
+import { resolveSupabasePublicConfig } from './supabase-health.js';
 
 export type RamJyotiSession = Session;
 
@@ -189,16 +190,15 @@ export function isRegisteredSession(session: RamJyotiSession | null | undefined)
   return Boolean(session?.user && session.user.is_anonymous !== true);
 }
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, '') ?? '';
-const supabaseAnonKey = (
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
-  ''
-).trim();
 let browserClient: SupabaseClient<Database> | null = null;
+let cachedClientSignature = '';
 
-function isValidSupabaseUrl(value: string) {
-  return isValidSupabaseOrigin(value);
+function readBrowserSupabaseConfig() {
+  return resolveSupabasePublicConfig({
+    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    publishableKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+  });
 }
 
 export { getTurnstileSiteKey, isSoftLaunchMode, isTurnstileEnabled };
@@ -215,12 +215,13 @@ function getBrowserAuthRedirectUrl() {
 
 export function isSupabaseConfigured() {
   if (isSoftLaunchMode()) return false;
-  return Boolean(isValidSupabaseUrl(supabaseUrl) && supabaseAnonKey);
+  return readBrowserSupabaseConfig().configured;
 }
 
 export function isGoogleOAuthEnabled() {
   if (isSoftLaunchMode()) return false;
-  return process.env.NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH === 'true';
+  return process.env.NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH === 'true'
+    || String(process.env.NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH ?? '').trim() === 'true';
 }
 
 export function isEmailAuthEnabled() {
@@ -235,8 +236,11 @@ export function isAnonymousAuthEnabled() {
 
 export function getSupabaseBrowserClient() {
   if (!isSupabaseConfigured()) return null;
-  if (!browserClient) {
-    browserClient = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+  const config = readBrowserSupabaseConfig();
+  if (!config.configured) return null;
+  const signature = `${config.url}::${config.key}`;
+  if (!browserClient || cachedClientSignature !== signature) {
+    browserClient = createClient<Database>(config.url, config.key, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
@@ -244,6 +248,7 @@ export function getSupabaseBrowserClient() {
         flowType: 'pkce',
       },
     });
+    cachedClientSignature = signature;
   }
   return browserClient;
 }
