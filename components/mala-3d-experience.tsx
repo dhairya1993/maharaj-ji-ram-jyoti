@@ -281,6 +281,7 @@ export default function Mala3dExperience({
 }: Mala3dExperienceProps) {
   const [userPreference, setUserPreference] = useState<'auto' | '3d' | 'lightweight'>('auto');
   const [webglContextLost, setWebglContextLost] = useState(false);
+  const [sceneReady, setSceneReady] = useState(false);
 
   const webglSupported = useSyncExternalStore(subscribeNoop, getWebglSnapshot, () => false);
   const reducedMotion = useSyncExternalStore(subscribeReducedMotion, getReducedMotionSnapshot, () => false);
@@ -322,7 +323,9 @@ export default function Mala3dExperience({
         reducedMotion,
         userPreference: prev,
       });
-      return currentMode === '3d' ? 'lightweight' : '3d';
+      const next = currentMode === '3d' ? 'lightweight' : '3d';
+      if (next === '3d') setSceneReady(false);
+      return next;
     });
   };
 
@@ -366,13 +369,22 @@ export default function Mala3dExperience({
       >
         <div className="mala-stage-glow" aria-hidden="true" />
         {renderMode === '3d' ? (
-          <Mala3dErrorBoundary onErrorFallback={() => setWebglContextLost(true)}>
-            <Mala3dCanvas
-              activeBeadIndex={display.activeBeadIndex}
-              tapSequence={display.totalJaap}
-              onContextLostFallback={() => setWebglContextLost(true)}
-            />
-          </Mala3dErrorBoundary>
+          <>
+            {!sceneReady ? (
+              <div className="mala-3d-loading mala-3d-loading-overlay" role="status" aria-live="polite">
+                <span className="mala-3d-loading-ring" aria-hidden="true" />
+                <small>Preparing Ram Naam Mala…</small>
+              </div>
+            ) : null}
+            <Mala3dErrorBoundary onErrorFallback={() => setWebglContextLost(true)}>
+              <Mala3dCanvas
+                activeBeadIndex={display.activeBeadIndex}
+                tapSequence={display.totalJaap}
+                onContextLostFallback={() => setWebglContextLost(true)}
+                onSceneReady={() => setSceneReady(true)}
+              />
+            </Mala3dErrorBoundary>
+          </>
         ) : (
           <MalaLightweightFallback
             activeBeadIndex={display.activeBeadIndex}

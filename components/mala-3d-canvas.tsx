@@ -22,6 +22,7 @@ type Mala3dCanvasProps = {
   activeBeadIndex: number;
   tapSequence: number;
   onContextLostFallback: () => void;
+  onSceneReady?: () => void;
 };
 
 type QualityProfile = {
@@ -168,6 +169,7 @@ export default function Mala3dCanvas({
   activeBeadIndex,
   tapSequence,
   onContextLostFallback,
+  onSceneReady,
 }: Mala3dCanvasProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const committedBeadRef = useRef<number>(activeBeadIndex);
@@ -176,10 +178,15 @@ export default function Mala3dCanvas({
   const pointerTiltRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const wakeRenderRef = useRef<(() => void) | null>(null);
   const onFallbackRef = useRef(onContextLostFallback);
+  const onSceneReadyRef = useRef(onSceneReady);
 
   useEffect(() => {
     onFallbackRef.current = onContextLostFallback;
   }, [onContextLostFallback]);
+
+  useEffect(() => {
+    onSceneReadyRef.current = onSceneReady;
+  }, [onSceneReady]);
 
   useEffect(() => {
     if (activeBeadIndex !== committedBeadRef.current) {
@@ -248,9 +255,9 @@ export default function Mala3dCanvas({
     scene.environment = envMap;
     scene.environmentIntensity = 0.34;
 
-    const camera = new THREE.PerspectiveCamera(30, 1, 0.08, 25);
-    camera.position.set(0.12, -0.04, 4.72);
-    camera.lookAt(-0.08, -0.22, 0.0);
+    const camera = new THREE.PerspectiveCamera(31, 1, 0.08, 25);
+    camera.position.set(0.08, -0.10, 4.62);
+    camera.lookAt(-0.04, -0.16, 0.0);
 
     // Optional read-only macro camera presets via `?malaView=` for visual inspection
     const cameraViewMode =
@@ -293,10 +300,11 @@ export default function Mala3dCanvas({
     scene.add(backdrop);
 
     const stageGroup = new THREE.Group();
+    stageGroup.visible = false;
     scene.add(stageGroup);
 
     const handPoseGroup = new THREE.Group();
-    handPoseGroup.position.set(0.0, -0.62, -0.02);
+    handPoseGroup.position.set(0.0, -0.54, -0.02);
     // Natural radial 3/4 view showing true right-hand Japa Mudra cleanly inside stage without top clipping
     handPoseGroup.rotation.set(
       0.08,
@@ -350,15 +358,15 @@ export default function Mala3dCanvas({
 
     const beadRolls = Array.from({ length: TOTAL_MALA_BEADS }, (_, idx) => idx * 2.17);
 
-    // Subtle warm chestnut variations multiplying gently over botanical 5-mukhi Rudraksha textures
+    // Subtle natural warm variations preserving botanical 5-mukhi wood grain without over-darkening
     const beadColors = Array.from({ length: TOTAL_MALA_BEADS }, (_, idx) => {
-      if (idx % 27 === 0) return new THREE.Color('#fff0de');
+      if (idx % 27 === 0) return new THREE.Color('#fff9f0');
       const mod = idx % 5;
-      if (mod === 0) return new THREE.Color('#f0ded0');
-      if (mod === 1) return new THREE.Color('#fbe8d8');
-      if (mod === 2) return new THREE.Color('#dfc8b7');
-      if (mod === 3) return new THREE.Color('#e8d3c2');
-      return new THREE.Color('#d4baa7');
+      if (mod === 0) return new THREE.Color('#fff3e4');
+      if (mod === 1) return new THREE.Color('#ffe9d4');
+      if (mod === 2) return new THREE.Color('#f7dfca');
+      if (mod === 3) return new THREE.Color('#faead8');
+      return new THREE.Color('#f2d6be');
     });
 
     const tempQuat = new THREE.Quaternion();
@@ -377,7 +385,8 @@ export default function Mala3dCanvas({
 
     const buildMalaAndStart = async (
       gltfScene: THREE.Group,
-      usePhotorealisticProfile: boolean
+      usePhotorealisticProfile: boolean,
+      preloadedRudraGltf?: { scene: THREE.Group } | null
     ) => {
       if (disposed) return;
 
@@ -640,25 +649,25 @@ export default function Mala3dCanvas({
 
         const frontUpper = apexPoint.clone().add(
           usePhotorealisticProfile
-            ? new THREE.Vector3(0.06, -0.24, 0.22)
+            ? new THREE.Vector3(-0.08, -0.22, 0.23)
             : new THREE.Vector3(-0.04, -0.25, 0.26)
         );
-        const archTopFront = apexPoint.clone().lerp(frontUpper, 0.48).addScaledVector(palmOut, 0.045);
+        const archTopFront = apexPoint.clone().lerp(frontUpper, 0.48).addScaledVector(palmOut, 0.055);
         const frontMid = usePhotorealisticProfile
-          ? new THREE.Vector3(apexPoint.x + 0.02, apexPoint.y - 0.66, apexPoint.z + 0.24)
-          : new THREE.Vector3(apexPoint.x - 0.22, apexPoint.y - 0.68, 0.17);
+          ? new THREE.Vector3(apexPoint.x - 0.14, apexPoint.y - 0.54, apexPoint.z + 0.25)
+          : new THREE.Vector3(apexPoint.x - 0.22, apexPoint.y - 0.64, 0.17);
         const frontLower = usePhotorealisticProfile
-          ? new THREE.Vector3(apexPoint.x + 0.06, apexPoint.y - 1.08, apexPoint.z + 0.10)
-          : new THREE.Vector3(apexPoint.x - 0.16, apexPoint.y - 1.16, 0.05);
+          ? new THREE.Vector3(apexPoint.x - 0.04, apexPoint.y - 0.90, apexPoint.z + 0.12)
+          : new THREE.Vector3(apexPoint.x - 0.16, apexPoint.y - 1.02, 0.05);
         const sumeruAnchor = usePhotorealisticProfile
-          ? new THREE.Vector3(apexPoint.x + 0.18, apexPoint.y - 1.24, apexPoint.z + 0.01)
-          : new THREE.Vector3(apexPoint.x - 0.01, apexPoint.y - 1.38, -0.04);
+          ? new THREE.Vector3(apexPoint.x + 0.12, apexPoint.y - 1.03, apexPoint.z + 0.03)
+          : new THREE.Vector3(apexPoint.x + 0.02, apexPoint.y - 1.14, -0.02);
         const backLower = usePhotorealisticProfile
-          ? new THREE.Vector3(apexPoint.x + 0.28, apexPoint.y - 1.04, apexPoint.z - 0.10)
-          : new THREE.Vector3(apexPoint.x + 0.17, apexPoint.y - 1.14, -0.14);
+          ? new THREE.Vector3(apexPoint.x + 0.26, apexPoint.y - 0.88, apexPoint.z - 0.08)
+          : new THREE.Vector3(apexPoint.x + 0.20, apexPoint.y - 0.98, -0.14);
         const backMid = usePhotorealisticProfile
-          ? new THREE.Vector3(apexPoint.x + 0.26, apexPoint.y - 0.62, apexPoint.z - 0.18)
-          : new THREE.Vector3(apexPoint.x + 0.22, apexPoint.y - 0.66, -0.20);
+          ? new THREE.Vector3(apexPoint.x + 0.26, apexPoint.y - 0.52, apexPoint.z - 0.16)
+          : new THREE.Vector3(apexPoint.x + 0.24, apexPoint.y - 0.60, -0.20);
         const backUpper = wMid2
           .clone()
           .addScaledVector(dorsalOut, 0.185)
@@ -738,6 +747,7 @@ export default function Mala3dCanvas({
         const cordGeo = track(new THREE.TubeGeometry(malaCurve, 220, 0.0085, 8, true));
         const cordMesh = new THREE.Mesh(cordGeo, cordMat);
         cordMesh.castShadow = true;
+        cordMesh.frustumCulled = false;
         malaGroup.add(cordMesh);
 
         // 108 Sculpted 5-mukhi botanical Rudraksha seeds (`rudraksha-five-mukhi.glb` or procedural fallback)
@@ -748,7 +758,8 @@ export default function Mala3dCanvas({
 
         if (usePhotorealisticProfile && assetSelection.rudrakshaUrl) {
           try {
-            const rudraGltf = await loader.loadAsync(assetSelection.rudrakshaUrl);
+            const rudraGltf =
+              preloadedRudraGltf ?? (await loader.loadAsync(assetSelection.rudrakshaUrl));
             if (disposed) return;
             let loadedRudra: THREE.Mesh | null = null;
             rudraGltf.scene.traverse((child) => {
@@ -757,11 +768,15 @@ export default function Mala3dCanvas({
             if (loadedRudra) {
               const rMesh = loadedRudra as THREE.Mesh;
               const srcGeo = rMesh.geometry.clone();
-              srcGeo.scale(beadRadius, beadRadius, beadRadius);
+              // Align flattened polar drill axis (glTF Z) to +Y cord tangent direction
+              srcGeo.rotateX(Math.PI / 2);
+              const visualScale = beadRadius * 1.16;
+              srcGeo.scale(visualScale, visualScale, visualScale);
               beadGeo = track(srcGeo);
 
               const srcSumeruGeo = rMesh.geometry.clone();
-              srcSumeruGeo.scale(beadRadius * 1.42, beadRadius * 1.78, beadRadius * 1.42);
+              srcSumeruGeo.rotateX(Math.PI / 2);
+              srcSumeruGeo.scale(visualScale * 1.42, visualScale * 1.72, visualScale * 1.42);
               sumeruGeo = track(srcSumeruGeo);
 
               const rMat =
@@ -772,16 +787,18 @@ export default function Mala3dCanvas({
                     color: '#ffffff',
                     map: rMat.map ?? null,
                     normalMap: rMat.normalMap ?? null,
-                    normalScale: new THREE.Vector2(1.15, 1.15),
+                    normalScale: new THREE.Vector2(1.2, 1.2),
                     roughnessMap: rMat.roughnessMap ?? null,
-                    roughness: 1.0,
+                    roughness: 0.84,
                     aoMap: rMat.aoMap ?? null,
-                    aoMapIntensity: 0.7,
+                    aoMapIntensity: 0.45,
+                    emissive: new THREE.Color('#3a1a0a'),
+                    emissiveIntensity: 0.14,
                     metalness: 0.0,
                   })
                 );
                 sumeruMat = track(beadMat.clone());
-                sumeruMat.color.set('#f2d9c2');
+                sumeruMat.color.set('#ffe4c8');
               }
             }
           } catch {
@@ -834,6 +851,7 @@ export default function Mala3dCanvas({
         const inst = new THREE.InstancedMesh(beadGeo, beadMat, TOTAL_MALA_BEADS);
         inst.castShadow = true;
         inst.receiveShadow = true;
+        inst.frustumCulled = false;
         malaGroup.add(inst);
         beadInstances = inst;
 
@@ -841,31 +859,34 @@ export default function Mala3dCanvas({
         const guru = new THREE.Group();
         const sumeruBead = new THREE.Mesh(sumeruGeo, sumeruMat);
         sumeruBead.castShadow = true;
+        sumeruBead.frustumCulled = false;
         guru.add(sumeruBead);
 
-        const collarGeo = track(new THREE.CylinderGeometry(0.016, 0.022, 0.032, 14));
+        const collarGeo = track(new THREE.CylinderGeometry(0.018, 0.024, 0.030, 14));
         const collarMat = track(
           new THREE.MeshStandardMaterial({
-            color: '#a8844c',
-            roughness: 0.62,
-            metalness: 0.18,
+            color: '#c29855',
+            roughness: 0.55,
+            metalness: 0.22,
           })
         );
         const collar = new THREE.Mesh(collarGeo, collarMat);
-        collar.position.y = -(beadRadius * 1.5);
+        collar.position.y = -(beadRadius * 1.65);
+        collar.frustumCulled = false;
         guru.add(collar);
 
-        const tasselGeo = track(new THREE.CylinderGeometry(0.018, 0.044, 0.19, 16, 1, false));
+        const tasselGeo = track(new THREE.CylinderGeometry(0.018, 0.042, 0.16, 16, 1, false));
         const tasselMat = track(
           new THREE.MeshStandardMaterial({
-            color: '#8e2d24',
-            roughness: 0.93,
+            color: '#9e3126',
+            roughness: 0.90,
             metalness: 0.0,
           })
         );
         const tassel = new THREE.Mesh(tasselGeo, tasselMat);
-        tassel.position.y = -(beadRadius * 1.5 + 0.10);
+        tassel.position.y = -(beadRadius * 1.65 + 0.085);
         tassel.castShadow = true;
+        tassel.frustumCulled = false;
         guru.add(tassel);
 
         malaGroup.add(guru);
@@ -900,35 +921,49 @@ export default function Mala3dCanvas({
           camera.lookAt(-0.04, -0.34, 0.0);
         }
 
+        stageGroup.visible = true;
         renderSceneAtState(16);
+        onSceneReadyRef.current?.();
         wakeRender();
     };
 
-    loader.load(
-      assetSelection.handUrl,
-      (gltf) => {
-        void buildMalaAndStart(gltf.scene, assetSelection.profile === 'photorealistic');
-      },
-      undefined,
-      () => {
-        if (disposed) return;
-        if (assetSelection.profile === 'photorealistic') {
+    if (assetSelection.profile === 'photorealistic') {
+      Promise.all([
+        loader.loadAsync(assetSelection.handUrl),
+        assetSelection.rudrakshaUrl
+          ? loader.loadAsync(assetSelection.rudrakshaUrl).catch(() => null)
+          : Promise.resolve(null),
+      ])
+        .then(([handGltf, rudraGltf]) => {
+          if (disposed) return;
+          void buildMalaAndStart(handGltf.scene, true, rudraGltf);
+        })
+        .catch(() => {
+          if (disposed) return;
           canvas.setAttribute('data-asset-profile', 'legacy');
           loader.load(
             '/models/anatomical-hand.glb',
             (fallbackGltf) => {
-              void buildMalaAndStart(fallbackGltf.scene, false);
+              void buildMalaAndStart(fallbackGltf.scene, false, null);
             },
             undefined,
             () => {
               if (!disposed) onFallbackRef.current();
             }
           );
-        } else {
-          onFallbackRef.current();
+        });
+    } else {
+      loader.load(
+        assetSelection.handUrl,
+        (gltf) => {
+          void buildMalaAndStart(gltf.scene, false, null);
+        },
+        undefined,
+        () => {
+          if (!disposed) onFallbackRef.current();
         }
-      }
-    );
+      );
+    }
 
     const updateSize = () => {
       const width = Math.max(container.clientWidth, 200);
@@ -995,10 +1030,13 @@ export default function Mala3dCanvas({
           ((Math.round(prevCommittedBeadRef.current) % TOTAL_MALA_BEADS) + TOTAL_MALA_BEADS) %
           TOTAL_MALA_BEADS;
 
-        // Reserve ~1.6 slots at gap 0 for Sumēru bead + cotton collar
-        const totalSlots = TOTAL_MALA_BEADS + 1.6;
+        // Reserve ~1.8 slots centered at the hanging bottom apex (index 50) for Sumēru + tassel
+        const sumeruGapStart = 50;
+        const sumeruGapSize = 1.8;
+        const totalSlots = TOTAL_MALA_BEADS + sumeruGapSize;
         for (let i = 0; i < TOTAL_MALA_BEADS; i += 1) {
-          const rawT = (((i - offset) / totalSlots) % 1 + 1) % 1;
+          const baseSlot = i < sumeruGapStart ? i : i + sumeruGapSize;
+          const rawT = (((baseSlot - offset) / totalSlots) % 1 + 1) % 1;
           malaCurve.getPointAt(rawT, tempPos);
           malaCurve.getTangentAt(rawT, tempTangent).normalize();
           tempBeadQuat.setFromUnitVectors(upVec, tempTangent);
@@ -1009,7 +1047,7 @@ export default function Mala3dCanvas({
 
           tempScale.copy(beadAspectScales[i]);
           if (i === apexBeadIndex) {
-            tempScale.multiplyScalar(1.03);
+            tempScale.multiplyScalar(1.04);
           }
 
           tempMatrix.compose(tempPos, tempBeadQuat, tempScale);
@@ -1022,7 +1060,7 @@ export default function Mala3dCanvas({
           beadInstances.instanceColor.needsUpdate = true;
         }
 
-        const sumeruT = (((-0.80 - offset) / totalSlots) % 1 + 1) % 1;
+        const sumeruT = (((sumeruGapStart - 0.1 + sumeruGapSize * 0.5 - offset) / totalSlots) % 1 + 1) % 1;
         malaCurve.getPointAt(sumeruT, tempPos);
         sumeruGroup.position.copy(tempPos);
         sumeruGroup.rotation.z = Math.sin(offset * 0.18) * 0.04 + drawDown * 0.04;
