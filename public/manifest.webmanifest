@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Maharaj Ji Ram Jyoti",
   "short_name": "Ram Jyoti",
-  "description": "A peaceful, non-commercial digital seva inspired by Neem Karoli Baba Maharaj Ji. Remember Shri Ram, one naam at a time.",
+  "description": "A Global Ram Naam Sankalp dedicated to Neem Karoli Baba Maharaj Ji and Lord Hanuman Ji.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -10,6 +10,8 @@
   "theme_color": "#18372f",
   "lang": "hi",
   "icons": [
-    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
 }

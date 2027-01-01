@@ -1,4 +1,10 @@
 import type { NextConfig } from 'next';
+import { buildReportOnlyCsp, shouldEnforceCsp } from './lib/csp.js';
+
+const cspHeaderKey = shouldEnforceCsp()
+  ? 'Content-Security-Policy'
+  : 'Content-Security-Policy-Report-Only';
+
 const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'DENY' },
@@ -8,6 +14,7 @@ const securityHeaders = [
   { key: 'X-DNS-Prefetch-Control', value: 'on' },
   { key: 'X-Permitted-Cross-Domain-Policies', value: 'none' },
   { key: 'Origin-Agent-Cluster', value: '?1' },
+  { key: cspHeaderKey, value: buildReportOnlyCsp() },
 ];
 const nextConfig: NextConfig = {
   reactStrictMode: true,

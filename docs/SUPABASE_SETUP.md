@@ -128,3 +128,33 @@ The offline queue stores pending request IDs and account IDs in local browser st
 - `GET /api/health` returns only a minimal process health status; it does not expose Supabase keys, user data or database internals. A successful health response does not prove Supabase connectivity.
 - Production responses add HSTS. Enable it only when the production domain is served over HTTPS and all relevant subdomains support HTTPS.
 - Phase 10 is a release-candidate audit, not a production certification. Complete the release checklist in `docs/PHASE_10.md`, including live Supabase/RLS tests, accessibility checks and a real production build.
+
+
+## 11. Migration History Mapping, Turnstile & CSP Readiness (Phase 17A.29)
+
+### Local-to-Mumbai Migration Mapping (`tbxnnhmkwtohcxlwhzza`)
+
+Migrations `10–12` were applied to Mumbai via reviewed MCP operations (`apply_migration`), which assign live execution timestamps inside `supabase_migrations.schema_migrations`. Their SQL definitions match the corresponding local files in `supabase/migrations/`:
+
+| # | Mumbai `schema_migrations.version` | Mumbai Migration Name | Local Repository File |
+|---:|---|---|---|
+| 1 | `20261212144942` | `0001_jaap_foundation` | `supabase/migrations/0001_jaap_foundation.sql` |
+| 2 | `20261212145015` | `0002_global_community_and_guest_import` | `supabase/migrations/0002_global_community_and_guest_import.sql` |
+| 3 | `20261212145037` | `0003_authenticated_jaap_controls` | `supabase/migrations/0003_authenticated_jaap_controls.sql` |
+| 4 | `20261212145059` | `0004_sankalp_wall_privacy` | `supabase/migrations/0004_sankalp_wall_privacy.sql` |
+| 5 | `20261212145113` | `0005_offline_queue_admin_security` | `supabase/migrations/0005_offline_queue_admin_security.sql` |
+| 6 | `20261212175306` | `0006_harden_rpc_execute_privileges` | `supabase/migrations/0006_harden_rpc_execute_privileges.sql` |
+| 7 | `20261212175329` | `0007_revoke_anon_pending_wall_rpc` | `supabase/migrations/0007_revoke_anon_pending_wall_rpc.sql` |
+| 8 | `20261214181054` | `fix_guest_import_jsonb_key_count` | `supabase/migrations/20261214181054_fix_guest_import_jsonb_key_count.sql` |
+| 9 | `20261214183456` | `0009_fix_guest_import_date_regex` | `supabase/migrations/0009_fix_guest_import_date_regex.sql` |
+| 10 | `20261222141740` | `consolidate_guest_import_rpc` | `supabase/migrations/20261218201500_consolidate_guest_import_rpc.sql` |
+| 11 | `20261222175219` | `dual_mode_cloud_jaap` | `supabase/migrations/20261219180000_dual_mode_cloud_jaap.sql` |
+| 12 | `20261223173753` | `optimize_rls_initplan` | `supabase/migrations/20261222181500_optimize_rls_initplan.sql` |
+
+- **CRITICAL:** Do **NOT** run `supabase db push` blindly against Mumbai (`tbxnnhmkwtohcxlwhzza`) because the local timestamp prefixes for entries `10–12` differ from remote `schema_migrations.version` IDs, and duplicate execution is unnecessary. Reconcile CLI migration tracking cleanly only if adopting CLI-driven deploys later.
+
+### SEO Origin Fallback, Turnstile & CSP Readiness
+
+- `resolveConfiguredSiteUrl()` uses `NEXT_PUBLIC_SITE_URL` first and falls back to `VERCEL_PROJECT_PRODUCTION_URL` only when `VERCEL_ENV === 'production'`. Preview deployments remain excluded (`noindex`, disallow `/`, empty `/sitemap.xml`). Still set `NEXT_PUBLIC_SITE_URL` explicitly in Vercel Production once the final domain is confirmed.
+- `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is optional and inactive when empty. When configured in Vercel + Supabase Dashboard Auth, `AccountControl` loads the Turnstile widget and passes `captchaToken` cleanly to Auth calls. Keep remote Supabase Anonymous Sign-ins (`external.anonymous_users`) disabled until Turnstile CAPTCHA protection is verified in Dashboard.
+- `NEXT_PUBLIC_ENFORCE_CSP` defaults to `false`, emitting `Content-Security-Policy-Report-Only`. Keep Report-Only until live staging confirms zero CSP violations across hydration and Turnstile resources.

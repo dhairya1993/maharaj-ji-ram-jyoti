@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarCheck, Download, Flame, Heart, LockKeyhole, Save } from 'lucide-react';
 import { BHAKTI_JOURNAL_STORAGE_KEY, getJournalStats, makeJournalEntry, sanitizeJournal } from '@/lib/bhakti-journal.js';
@@ -23,60 +24,75 @@ export default function PhaseEightJournal({ language }: { language: Language }) 
   const [ready, setReady] = useState(false);
   const [reflection, setReflection] = useState('');
   const [notice, setNotice] = useState('');
-  const today = localDateKey(new Date());
+  const [today, setToday] = useState('');
 
   useEffect(() => {
+    const resolvedToday = localDateKey(new Date());
+    setToday(resolvedToday);
     try {
       const parsed = JSON.parse(localStorage.getItem(BHAKTI_JOURNAL_STORAGE_KEY) || '{}');
       const clean = sanitizeJournal(parsed);
       setJournal(clean);
-      setReflection(clean[today]?.reflection || '');
+      setReflection(clean[resolvedToday]?.reflection || '');
     } catch { setJournal({}); }
     finally { setReady(true); }
-  }, [today]);
+  }, []);
 
   useEffect(() => {
-    if (ready) localStorage.setItem(BHAKTI_JOURNAL_STORAGE_KEY, JSON.stringify(journal));
+    if (ready) { try { localStorage.setItem(BHAKTI_JOURNAL_STORAGE_KEY, JSON.stringify(journal)); } catch { /* Ignore quota errors. */ } }
   }, [journal, ready]);
 
-  const stats = useMemo(() => getJournalStats(journal, today), [journal, today]);
-  const recent = useMemo(() => Array.from({ length: 14 }, (_, index) => {
-    const date = new Date();
-    date.setDate(date.getDate() - (13 - index));
-    const key = localDateKey(date);
-    return { key, day: new Intl.DateTimeFormat(language === 'gu' ? 'gu-IN' : language === 'hi' ? 'hi-IN' : 'en-IN', { weekday: 'short' }).format(date), date: date.getDate(), completed: journal[key]?.completed === true };
-  }), [journal, language]);
+  const stats = useMemo(() => (today ? getJournalStats(journal, today) : { completedDays: 0, currentStreak: 0 }), [journal, today]);
+  const recent = useMemo(() => {
+    if (!today) {
+      return Array.from({ length: 14 }, (_, index) => ({ key: `slot-${index}`, day: '—', date: 0, completed: false }));
+    }
+    return Array.from({ length: 14 }, (_, index) => {
+      const date = new Date();
+      date.setDate(date.getDate() - (13 - index));
+      const key = localDateKey(date);
+      return { key, day: new Intl.DateTimeFormat(language === 'gu' ? 'gu-IN' : language === 'hi' ? 'hi-IN' : 'en-IN', { weekday: 'short' }).format(date), date: date.getDate(), completed: journal[key]?.completed === true };
+    });
+  }, [journal, language, today]);
 
   function toggleToday() {
+    if (!today) return;
     setJournal((current) => ({ ...current, [today]: makeJournalEntry(!current[today]?.completed, reflection) }));
   }
   function saveReflection() {
+    if (!today) return;
     setJournal((current) => ({ ...current, [today]: makeJournalEntry(current[today]?.completed === true, reflection) }));
     setNotice(t.saved);
   }
   function exportJournal() {
+    const activeDay = today || localDateKey(new Date());
     const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), entries: journal }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `maharaj-ji-bhakti-journal-${today}.json`;
+    anchor.download = `maharaj-ji-bhakti-journal-${activeDay}.json`;
     anchor.click();
     URL.revokeObjectURL(url);
   }
 
   return <section className="section phase-eight-journal" id="daily-bhakti-calendar">
-    <div className="section-heading"><span className="section-kicker">{t.kicker}</span><h2>{t.title}</h2><p>{t.intro}</p></div>
+    <div className="section-heading section-heading-with-art">
+      <div className="heading-art-badge">
+        <Image src="/images/vrindavan-samadhi-mandir.webp" alt={language === 'gu' ? 'શ્રી નીમ કરોલી બાબા સમાધિ મંદિર, વૃંદાવન' : language === 'hi' ? 'श्री नीम करोली बाबा समाधि मंदिर, वृंदावन' : 'Neem Karoli Baba Samadhi Mandir, Vrindavan'} width={720} height={1087} sizes="72px" className="heading-art-img" />
+      </div>
+      <span className="section-kicker">{t.kicker}</span><h2>{t.title}</h2><p>{t.intro}</p>
+    </div>
     <div className="phase-eight-panel">
       <div className="phase-eight-stats">
         <div><CalendarCheck size={19}/><strong>{stats.completedDays}</strong><span>{t.days}</span></div>
         <div><Flame size={19}/><strong>{stats.currentStreak}</strong><span>{t.streak}</span></div>
       </div>
-      <div className="phase-eight-calendar-head"><strong>{t.last}</strong><span>{t.today}: {today}</span></div>
+      <div className="phase-eight-calendar-head"><strong>{t.last}</strong><span>{t.today}: {today || '—'}</span></div>
       <div className="phase-eight-days" aria-label={t.last}>
-        {recent.map((day) => <div className={`phase-eight-day ${day.completed ? 'is-complete' : ''}`} key={day.key} title={`${day.key}: ${day.completed ? t.complete : t.missed}`}><span>{day.day}</span><strong>{day.date}</strong><i aria-hidden="true">{day.completed ? '✓' : '·'}</i></div>)}
+        {recent.map((day) => <div className={`phase-eight-day ${day.completed ? 'is-complete' : ''}`} key={day.key} title={today ? `${day.key}: ${day.completed ? t.complete : t.missed}` : t.last}><span>{day.day}</span><strong>{day.date || '·'}</strong><i aria-hidden="true">{day.completed ? '✓' : '·'}</i></div>)}
       </div>
       <button className={`button ${journal[today]?.completed ? 'button-secondary' : 'button-primary'} phase-eight-complete`} onClick={toggleToday} disabled={!ready}><Heart size={16}/>{journal[today]?.completed ? t.undo : t.done}</button>
-      <label className="phase-eight-reflection"><span>{t.reflection}</span><textarea maxLength={500} rows={3} value={reflection} onChange={(event) => setReflection(event.target.value)} placeholder={t.placeholder}/></label>
+      <label className="phase-eight-reflection" htmlFor="bhakti-journal-reflection"><span>{t.reflection}</span><textarea id="bhakti-journal-reflection" name="bhaktiReflection" maxLength={500} rows={3} value={reflection} onChange={(event) => setReflection(event.target.value)} placeholder={t.placeholder}/></label>
       <div className="phase-eight-actions"><button className="button button-secondary" onClick={saveReflection} disabled={!ready}><Save size={15}/>{t.save}</button><button className="button button-secondary" onClick={exportJournal} disabled={!ready}><Download size={15}/>{t.export}</button></div>
       {notice && <p className="phase-eight-notice" role="status">{notice}</p>}
       <p className="phase-eight-privacy"><LockKeyhole size={14}/>{t.privacy}</p>

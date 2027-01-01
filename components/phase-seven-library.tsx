@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useEffect, useMemo, useState } from 'react';
 import { BookHeart, Bookmark, BookmarkCheck, Copy, Search, Sparkles } from 'lucide-react';
 import { BHAKTI_LIBRARY_STORAGE_KEY, filterBhaktiEntries, sanitizeBookmarks } from '@/lib/bhakti-library.js';
@@ -43,6 +44,8 @@ const entries: Record<Language, Entry[]> = {
   ],
 };
 
+const ALL_ENTRY_IDS = entries.en.map((entry) => entry.id);
+
 const labels = {
   en: { title: 'Expanded Bhakti Library', intro: 'A small, carefully worded collection for naam smaran and reflection.', search: 'Search mantras or meanings', all: 'All', ram: 'Shri Ram', hanuman: 'Hanuman', peace: 'Peace prayers', saved: 'Saved', save: 'Save', unsave: 'Remove bookmark', copy: 'Copy mantra', copied: 'Copied', meaning: 'Meaning', note: 'Tradition note', empty: 'No entries match this search.', editorial: 'Mantra wording and recitation traditions can vary. These short entries are devotional aids, not a substitute for a verified edition of a scripture.' },
   hi: { title: 'विस्तृत भक्ति पुस्तकालय', intro: 'नाम-स्मरण और मनन के लिए सावधानी से तैयार किया गया छोटा संग्रह।', search: 'मंत्र या अर्थ खोजें', all: 'सभी', ram: 'श्री राम', hanuman: 'हनुमान', peace: 'शांति प्रार्थना', saved: 'सहेजे गए', save: 'सहेजें', unsave: 'बुकमार्क हटाएँ', copy: 'मंत्र कॉपी करें', copied: 'कॉपी हो गया', meaning: 'अर्थ', note: 'परंपरा संबंधी टिप्पणी', empty: 'इस खोज से कोई प्रविष्टि नहीं मिली।', editorial: 'मंत्रों के शब्द और जप परंपराएँ अलग-अलग हो सकती हैं। ये छोटे पाठ भक्ति-सहायक हैं, किसी प्रमाणित धर्मग्रंथ संस्करण का विकल्प नहीं।' },
@@ -60,11 +63,11 @@ export default function PhaseSevenLibrary({ language }: { language: Language }) 
   const [copied, setCopied] = useState('');
 
   useEffect(() => {
-    try { setBookmarks(sanitizeBookmarks(JSON.parse(localStorage.getItem(BHAKTI_LIBRARY_STORAGE_KEY) || '[]'), currentEntries.map((entry) => entry.id))); }
+    try { setBookmarks(sanitizeBookmarks(JSON.parse(localStorage.getItem(BHAKTI_LIBRARY_STORAGE_KEY) || '[]'), ALL_ENTRY_IDS)); }
     catch { setBookmarks([]); }
     finally { setBookmarksReady(true); }
   }, []);
-  useEffect(() => { if (bookmarksReady) localStorage.setItem(BHAKTI_LIBRARY_STORAGE_KEY, JSON.stringify(bookmarks)); }, [bookmarks, bookmarksReady]);
+  useEffect(() => { if (bookmarksReady) { try { localStorage.setItem(BHAKTI_LIBRARY_STORAGE_KEY, JSON.stringify(bookmarks)); } catch { /* Ignore quota errors. */ } } }, [bookmarks, bookmarksReady]);
 
   const visibleEntries = useMemo(() => filterBhaktiEntries(currentEntries, query, category, favoritesOnly, bookmarks), [currentEntries, query, category, favoritesOnly, bookmarks]);
   function toggleBookmark(id: string) { setBookmarks((items) => items.includes(id) ? items.filter((item) => item !== id) : [...items, id]); }
@@ -74,9 +77,14 @@ export default function PhaseSevenLibrary({ language }: { language: Language }) 
   }
 
   return <section className="section phase-seven-library" id="bhakti-library-expanded">
-    <div className="section-heading"><span className="section-kicker">READ · REMEMBER · CHANT</span><h2>{t.title}</h2><p>{t.intro}</p></div>
+    <div className="section-heading section-heading-with-art">
+      <div className="heading-art-badge">
+        <Image src="/images/hanuman-ji-bhakti.webp" alt={language === 'gu' ? 'શ્રી હનુમાનજી — ભક્તિ પાઠ' : language === 'hi' ? 'श्री हनुमान जी — राम नाम पावन पाठ' : 'Lord Hanuman Ji reading Ram Naam pothi'} width={720} height={960} sizes="72px" className="heading-art-img" />
+      </div>
+      <span className="section-kicker">READ · REMEMBER · CHANT</span><h2>{t.title}</h2><p>{t.intro}</p>
+    </div>
     <div className="phase-seven-toolbar">
-      <label className="phase-seven-search"><Search size={17}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.search} aria-label={t.search}/></label>
+      <label className="phase-seven-search" htmlFor="bhakti-library-search"><Search size={17}/><input id="bhakti-library-search" name="bhaktiSearch" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.search} aria-label={t.search}/></label>
       <div className="phase-seven-filters" role="group" aria-label="Bhakti library filters">
         {(['all', 'ram', 'hanuman', 'peace'] as const).map((value) => <button key={value} className={category === value ? 'active' : ''} onClick={() => setCategory(value)}>{t[value]}</button>)}
         <button className={favoritesOnly ? 'active' : ''} onClick={() => setFavoritesOnly((value) => !value)}><Bookmark size={13}/>{t.saved}</button>

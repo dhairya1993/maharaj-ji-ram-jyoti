@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AudioLines, CircleStop, Headphones, Pause, Play, RotateCcw, Volume2 } from 'lucide-react';
 import { getRepeatProgress, PHASE_NINE_REPEAT_OPTIONS, sanitizeRepeatTarget } from '@/lib/phase-nine.js';
 
@@ -41,71 +41,105 @@ export default function PhaseNineAudio({ language }: { language: Language }) {
   const [repeatTarget, setRepeatTarget] = useState(3);
   const [completed, setCompleted] = useState(0);
   const [status, setStatus] = useState<'ready' | 'playing' | 'paused' | 'stopped'>('ready');
-  const [supported, setSupported] = useState(false);
+  const supported = useSyncExternalStore(
+    () => () => undefined,
+    () => typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window,
+    () => false,
+  );
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const cancelledRef = useRef(false);
+  const runIdRef = useRef(0);
+  const [playbackError, setPlaybackError] = useState(false);
   const selected = useMemo(() => list.find((item) => item.id === selectedId) ?? list[0], [list, selectedId]);
 
   useEffect(() => {
-    setSupported(typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window);
     return () => {
-      cancelledRef.current = true;
+      runIdRef.current += 1;
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
     };
   }, []);
 
   useEffect(() => {
-    cancelledRef.current = true;
+    runIdRef.current += 1;
     setCompleted(0);
+    setPlaybackError(false);
     setStatus('ready');
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
   }, [selectedId, language]);
 
-  function speakNext(index: number) {
-    if (cancelledRef.current || index >= repeatTarget) {
+  function speakNext(index: number, runId: number) {
+    if (runId !== runIdRef.current) return;
+    if (index >= repeatTarget) {
       setStatus('stopped');
       return;
     }
-    const utterance = new SpeechSynthesisUtterance(selected.text);
-    utterance.lang = selected.speechLang;
-    utterance.rate = 0.78;
-    utterance.pitch = 1;
-    utterance.onend = () => {
-      if (cancelledRef.current) return;
-      setCompleted(index + 1);
-      if (index + 1 < repeatTarget) speakNext(index + 1);
-      else setStatus('stopped');
-    };
-    utterance.onerror = () => { if (!cancelledRef.current) setStatus('stopped'); };
-    utteranceRef.current = utterance;
-    window.speechSynthesis.speak(utterance);
+    try {
+      const startedAt = Date.now();
+      const utterance = new SpeechSynthesisUtterance(selected.text);
+      utterance.lang = selected.speechLang;
+      utterance.rate = 0.78;
+      utterance.pitch = 1;
+      utterance.onend = () => {
+        if (runId !== runIdRef.current) return;
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < 40) {
+          setPlaybackError(true);
+          setStatus('stopped');
+          return;
+        }
+        setCompleted(index + 1);
+        if (index + 1 < repeatTarget) speakNext(index + 1, runId);
+        else setStatus('stopped');
+      };
+      utterance.onerror = () => {
+        if (runId !== runIdRef.current) return;
+        setPlaybackError(true);
+        setStatus('stopped');
+      };
+      utteranceRef.current = utterance;
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      if (runId !== runIdRef.current) return;
+      setPlaybackError(true);
+      setStatus('stopped');
+    }
   }
 
   function restart() {
     if (!supported) return;
-    cancelledRef.current = false;
-    window.speechSynthesis.cancel();
-    setCompleted(0);
-    setStatus('playing');
-    speakNext(0);
+    try {
+      runIdRef.current += 1;
+      const activeRunId = runIdRef.current;
+      window.speechSynthesis.cancel();
+      setPlaybackError(false);
+      setCompleted(0);
+      setStatus('playing');
+      speakNext(0, activeRunId);
+    } catch {
+      setPlaybackError(true);
+      setStatus('stopped');
+    }
   }
   function play() {
     if (!supported) return;
     if (status === 'paused') {
-      window.speechSynthesis.resume();
-      setStatus('playing');
+      try {
+        window.speechSynthesis.resume();
+        setStatus('playing');
+      } catch {
+        setStatus('stopped');
+      }
       return;
     }
     restart();
   }
   function pause() {
     if (!supported) return;
-    window.speechSynthesis.pause();
-    setStatus('paused');
+    try { window.speechSynthesis.pause(); setStatus('paused'); }
+    catch { setStatus('stopped'); }
   }
   function stop() {
-    cancelledRef.current = true;
-    if (supported) window.speechSynthesis.cancel();
+    runIdRef.current += 1;
+    try { if (supported) window.speechSynthesis.cancel(); } catch { /* Ignore audio cleanup errors. */ }
     setStatus('stopped');
   }
 
@@ -113,18 +147,18 @@ export default function PhaseNineAudio({ language }: { language: Language }) {
     <div className="section-heading"><span className="section-kicker">{t.kicker}</span><h2>{t.title}</h2><p>{t.intro}</p></div>
     <div className="phase-nine-panel">
       <div className="phase-nine-topline"><span><Headphones size={17}/>{t.voice}</span><span className={`phase-nine-status is-${status}`} aria-live="polite">{status === 'playing' ? t.playing : status === 'paused' ? t.paused : status === 'stopped' ? t.stopped : t.ready}</span></div>
-      <label className="phase-nine-field"><span>{t.select}</span><select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>{list.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
+      <label className="phase-nine-field" htmlFor="audio-mantra-select"><span>{t.select}</span><select id="audio-mantra-select" name="audioMantra" value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>{list.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
       <div className="phase-nine-mantra"><AudioLines size={22}/><h3>{selected.title}</h3><p lang={language}>{selected.text}</p><small>{selected.note}</small></div>
       <div className="phase-nine-controls">
-        <label className="phase-nine-field phase-nine-repeat"><span>{t.repeats}</span><select value={repeatTarget} onChange={(event) => { setRepeatTarget(sanitizeRepeatTarget(event.target.value)); setCompleted(0); cancelledRef.current = true; if (supported) window.speechSynthesis.cancel(); setStatus('ready'); }}>{PHASE_NINE_REPEAT_OPTIONS.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+        <label className="phase-nine-field phase-nine-repeat" htmlFor="audio-repeat-target"><span>{t.repeats}</span><select id="audio-repeat-target" name="audioRepeatTarget" value={repeatTarget} onChange={(event) => { runIdRef.current += 1; setRepeatTarget(sanitizeRepeatTarget(event.target.value)); setCompleted(0); setPlaybackError(false); if (supported) window.speechSynthesis.cancel(); setStatus('ready'); }}>{PHASE_NINE_REPEAT_OPTIONS.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
         <div className="phase-nine-buttons">
-          {status === 'playing' ? <button className="button button-primary" onClick={pause}><Pause size={16}/>{t.pause}</button> : <button className="button button-primary" onClick={play} disabled={!supported || completed >= repeatTarget && status === 'stopped'}><Play size={16}/>{t.play}</button>}
+          {status === 'playing' ? <button className="button button-primary" onClick={pause}><Pause size={16}/>{t.pause}</button> : <button className="button button-primary" onClick={play} disabled={!supported}><Play size={16}/>{t.play}</button>}
           <button className="button button-secondary" onClick={stop}><CircleStop size={16}/>{t.stop}</button>
           <button className="button button-secondary" onClick={restart} disabled={!supported}><RotateCcw size={16}/>{t.restart}</button>
         </div>
       </div>
       <div className="phase-nine-progress"><div><span>{t.count}</span><strong>{completed} / {repeatTarget}</strong></div><div className="phase-nine-track"><span style={{ width: `${getRepeatProgress(completed, repeatTarget)}%` }}/></div></div>
-      {!supported && <p className="phase-nine-note" role="status">{t.unsupported}</p>}
+      {(!supported || playbackError) && <p className="phase-nine-note" role="status">{t.unsupported}</p>}
       <p className="phase-nine-note"><Volume2 size={15}/>{t.note}</p>
     </div>
   </section>;
