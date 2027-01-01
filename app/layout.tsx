@@ -48,27 +48,31 @@ export const metadata: Metadata = {
     ? { index: false, follow: false, nocache: true }
     : { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1, 'max-video-preview': -1 } },
   openGraph: {
-    title: 'Maharaj Ji Ram Jyoti | Dedicated to Neem Karoli Baba Maharaj Ji',
-    description: 'एक विश्व, एक संकल्प, एक नाम — श्री राम। Dedicated to Neem Karoli Baba Maharaj Ji and Lord Hanuman Ji — a peaceful Global Ram Naam Sankalp and digital seva.',
     type: 'website',
+    locale: 'en_US',
+    alternateLocale: ['hi_IN', 'gu_IN'],
     siteName: 'Maharaj Ji Ram Jyoti',
-    locale: 'hi_IN',
-    alternateLocale: ['en_IN', 'gu_IN'],
+    title: 'Maharaj Ji Ram Jyoti | Digital Ram Naam Jaap',
+    description: 'Experience Shri Ram Naam Jaap with a Digital Rudraksha Mala and Digital Jyoti.',
     ...(publicSiteUrl ? { url: publicSiteUrl } : {}),
     ...(publicSiteUrl
       ? {
           images: [
-            { url: `${publicSiteUrl}/images/maharaj-ji.webp`, width: 453, height: 640, alt: 'Neem Karoli Baba Maharaj Ji — Global Ram Naam Sankalp' },
-            { url: `${publicSiteUrl}/icon-512.png`, width: 512, height: 512, alt: 'Maharaj Ji Ram Jyoti Emblem' },
+            {
+              url: `${publicSiteUrl}/images/maharaj-ji-ram-jyoti-og.jpg`,
+              width: 1200,
+              height: 630,
+              alt: 'Maharaj Ji Ram Jyoti — Digital Ram Naam Jaap, Rudraksha Mala, and Digital Jyoti',
+            },
           ],
         }
       : {}),
   },
   twitter: {
-    card: 'summary',
-    title: 'Maharaj Ji Ram Jyoti | Dedicated to Neem Karoli Baba Maharaj Ji',
-    description: 'एक विश्व, एक संकल्प, एक नाम — श्री राम। Global Ram Naam Sankalp dedicated to Neem Karoli Baba Maharaj Ji and Lord Hanuman Ji.',
-    ...(publicSiteUrl ? { images: [`${publicSiteUrl}/images/maharaj-ji.webp`] } : {}),
+    card: 'summary_large_image',
+    title: 'Maharaj Ji Ram Jyoti | Digital Ram Naam Jaap',
+    description: 'Experience Shri Ram Naam Jaap with a Digital Rudraksha Mala and Digital Jyoti.',
+    ...(publicSiteUrl ? { images: [`${publicSiteUrl}/images/maharaj-ji-ram-jyoti-og.jpg`] } : {}),
   },
 };
 

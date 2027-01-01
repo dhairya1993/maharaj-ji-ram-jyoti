@@ -96,7 +96,12 @@ test('Supabase setup guide documents offline queue and release checks accurately
 test('Open Graph, Twitter, canonical conditional wiring, and safe JSON-LD WebSite schema are valid', () => {
   assert.match(layout, /alternates:\s*\{\s*canonical:\s*'\/'\s*\}/);
   assert.match(layout, /twitter:\s*\{/);
-  assert.match(layout, /\$\{publicSiteUrl\}\/images\/maharaj-ji\.webp/);
+  assert.match(layout, /card:\s*'summary_large_image'/);
+  assert.match(layout, /locale:\s*'en_US'/);
+  assert.match(layout, /title:\s*'Maharaj Ji Ram Jyoti \| Digital Ram Naam Jaap'/);
+  assert.match(layout, /\$\{publicSiteUrl\}\/images\/maharaj-ji-ram-jyoti-og\.jpg/);
+  assert.match(layout, /width:\s*1200/);
+  assert.match(layout, /height:\s*630/);
   assert.match(layout, /Dedicated to Neem Karoli Baba Maharaj Ji/);
   assert.match(layout, /एक विश्व, एक संकल्प, एक नाम — श्री राम/);
   assert.match(layout, /नीम करोली बाबा/);
