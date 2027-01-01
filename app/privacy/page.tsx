@@ -32,26 +32,27 @@ export const metadata: Metadata = {
     title: pageTitle,
     description: pageDescription,
     type: 'website',
+    locale: 'en_US',
     siteName: 'Maharaj Ji Ram Jyoti',
     ...(publicSiteUrl
       ? {
           url: `${publicSiteUrl}/privacy`,
           images: [
             {
-              url: `${publicSiteUrl}/images/maharaj-ji.webp`,
-              width: 453,
-              height: 640,
-              alt: 'Neem Karoli Baba Maharaj Ji — Global Ram Naam Sankalp',
+              url: `${publicSiteUrl}/images/maharaj-ji-ram-jyoti-og.jpg`,
+              width: 1200,
+              height: 630,
+              alt: 'Maharaj Ji Ram Jyoti — Digital Ram Naam Jaap, Rudraksha Mala, and Digital Jyoti',
             },
           ],
         }
       : {}),
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: pageTitle,
     description: pageDescription,
-    ...(publicSiteUrl ? { images: [`${publicSiteUrl}/images/maharaj-ji.webp`] } : {}),
+    ...(publicSiteUrl ? { images: [`${publicSiteUrl}/images/maharaj-ji-ram-jyoti-og.jpg`] } : {}),
   },
 };
 
