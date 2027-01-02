@@ -34,7 +34,7 @@ import {
   type RamJyotiSession,
 } from '@/lib/supabase-browser';
 import { parseAuthCallbackState } from '@/lib/auth-recovery.js';
-import { isNetworkFailureError, toSafeUserError } from '@/lib/error-safety.js';
+import { isNetworkFailureError, toSafeAuthCallbackError, toSafeUserError } from '@/lib/error-safety.js';
 import type { JaapState } from '@/lib/types';
 import PhaseFourSeva from '@/components/phase-four-seva';
 import PhaseFiveTools from '@/components/phase-five-tools';
@@ -356,12 +356,10 @@ export default function RamJyotiApp() {
           hydratingAuthCountRef.current += 1;
           try {
             let callbackFailed = false;
-            let callbackErrorMessage = callbackInfo.errorDescription || '';
+            let callbackRuntimeError: unknown = null;
             const callbackSession = await consumeOAuthCallbackAsync().catch((err) => {
               callbackFailed = true;
-              if (!callbackErrorMessage && err instanceof Error && err.message) {
-                callbackErrorMessage = err.message;
-              }
+              callbackRuntimeError = err;
               return null;
             });
             const currentSession = callbackSession || await getValidSession().catch(() => null);
@@ -371,11 +369,17 @@ export default function RamJyotiApp() {
             }
 
             if (active && (callbackInfo.hasError || callbackFailed) && !currentSession) {
+              const callbackErrorMessage = toSafeAuthCallbackError({
+                error: callbackInfo.error,
+                errorDescription: callbackInfo.errorDescription,
+                runtimeError: callbackRuntimeError,
+                fallback: 'Could not complete sign-in. Please try again.',
+              });
               if (callbackInfo.isRecoveryHint || callbackInfo.hasTokenHash) {
                 setRecoveryState('invalid');
                 setRecoveryError(callbackErrorMessage);
               } else {
-                setAuthError(callbackErrorMessage || 'Could not complete sign-in. Please try again.');
+                setAuthError(callbackErrorMessage);
               }
             } else if (active && !callbackInfo.hasError && callbackInfo.isRecoveryHint) {
               if (currentSession) {
