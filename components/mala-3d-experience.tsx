@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { Flame, RotateCcw, Sparkles } from 'lucide-react';
-import { Component, type ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
+import { Component, type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   computeMalaBeadLayout,
   getBeadDisplayState,
@@ -282,6 +282,8 @@ export default function Mala3dExperience({
   const [userPreference, setUserPreference] = useState<'auto' | '3d' | 'lightweight'>('auto');
   const [webglContextLost, setWebglContextLost] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const [shouldMount3d, setShouldMount3d] = useState(false);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   const webglSupported = useSyncExternalStore(subscribeNoop, getWebglSnapshot, () => false);
   const reducedMotion = useSyncExternalStore(subscribeReducedMotion, getReducedMotionSnapshot, () => false);
@@ -293,6 +295,26 @@ export default function Mala3dExperience({
     reducedMotion,
     userPreference: effectivePreference,
   });
+
+  useEffect(() => {
+    if (renderMode !== '3d' || shouldMount3d) return;
+    const node = stageRef.current;
+    if (typeof IntersectionObserver === 'undefined' || !node) {
+      const raf = requestAnimationFrame(() => setShouldMount3d(true));
+      return () => cancelAnimationFrame(raf);
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShouldMount3d(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '280px 0px' },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [renderMode, shouldMount3d]);
 
   const display = useMemo(
     () =>
@@ -357,12 +379,20 @@ export default function Mala3dExperience({
 
       {/* Interactive 3D / Accessible SVG Hand & 108-Bead Mala Stage */}
       <div
+        ref={stageRef}
         role="button"
         tabIndex={disabled || busy ? -1 : 0}
         aria-label={copy.stageAriaLabel}
         aria-disabled={disabled || busy}
         className={`mala-stage${disabled || busy ? ' is-disabled' : ''}`}
+        onPointerEnter={() => {
+          if (renderMode === '3d' && !shouldMount3d) setShouldMount3d(true);
+        }}
+        onFocus={() => {
+          if (renderMode === '3d' && !shouldMount3d) setShouldMount3d(true);
+        }}
         onClick={() => {
+          if (renderMode === '3d' && !shouldMount3d) setShouldMount3d(true);
           if (!disabled && !busy) onChantTap();
         }}
         onKeyDown={handleStageKeyDown}
@@ -370,20 +400,30 @@ export default function Mala3dExperience({
         <div className="mala-stage-glow" aria-hidden="true" />
         {renderMode === '3d' ? (
           <>
-            {!sceneReady ? (
-              <div className="mala-3d-loading mala-3d-loading-overlay" role="status" aria-live="polite">
-                <span className="mala-3d-loading-ring" aria-hidden="true" />
-                <small>Preparing Ram Naam Mala…</small>
-              </div>
-            ) : null}
-            <Mala3dErrorBoundary onErrorFallback={() => setWebglContextLost(true)}>
-              <Mala3dCanvas
+            {!shouldMount3d ? (
+              <MalaLightweightFallback
                 activeBeadIndex={display.activeBeadIndex}
-                tapSequence={display.totalJaap}
-                onContextLostFallback={() => setWebglContextLost(true)}
-                onSceneReady={() => setSceneReady(true)}
+                completedInMala={display.completedInMala}
+                reducedMotion={reducedMotion}
               />
-            </Mala3dErrorBoundary>
+            ) : (
+              <>
+                {!sceneReady ? (
+                  <div className="mala-3d-loading mala-3d-loading-overlay" role="status" aria-live="polite">
+                    <span className="mala-3d-loading-ring" aria-hidden="true" />
+                    <small>Preparing Ram Naam Mala…</small>
+                  </div>
+                ) : null}
+                <Mala3dErrorBoundary onErrorFallback={() => setWebglContextLost(true)}>
+                  <Mala3dCanvas
+                    activeBeadIndex={display.activeBeadIndex}
+                    tapSequence={display.totalJaap}
+                    onContextLostFallback={() => setWebglContextLost(true)}
+                    onSceneReady={() => setSceneReady(true)}
+                  />
+                </Mala3dErrorBoundary>
+              </>
+            )}
           </>
         ) : (
           <MalaLightweightFallback
@@ -392,7 +432,7 @@ export default function Mala3dExperience({
             reducedMotion={reducedMotion}
           />
         )}
-        <div className="mala-bead-badge">
+        <div className="mala-bead-badge" aria-hidden="true">
           <Sparkles size={13} aria-hidden="true" />
           <span>
             {copy.currentBeadLabel}: {formatNumber(display.activeBeadNumber, language)} /{' '}

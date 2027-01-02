@@ -1355,6 +1355,7 @@ export default function RamJyotiApp() {
                 width={453}
                 height={640}
                 priority
+                fetchPriority="high"
                 sizes="(max-width: 560px) 240px, (max-width: 900px) 300px, 360px"
                 className="hero-portrait-img"
               />
