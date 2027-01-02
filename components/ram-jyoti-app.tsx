@@ -63,6 +63,7 @@ import {
   PENDING_GUEST_TRANSFER_KEY,
   resolveGuestImportAction,
   resolveGuestTransferConflict,
+  resolveInitialActivationTrigger,
   sanitizeGuestImportDecision,
   sanitizePendingGuestTransfer,
   type GuestImportTrigger,
@@ -395,7 +396,20 @@ export default function RamJyotiApp() {
                 if (parsed?.userId === currentSession.user.id && parsed?.state) setState(sanitizeJaapState(parsed.state));
               } catch { /* Ignore an invalid local offline snapshot. */ }
               setSession(currentSession);
-              await activateAccount(currentSession, guestState, 'session_restore');
+              let rawPendingTransfer: unknown = null;
+              try {
+                const pendingRaw = localStorage.getItem(PENDING_GUEST_TRANSFER_KEY);
+                rawPendingTransfer = pendingRaw ? JSON.parse(pendingRaw) : null;
+              } catch {
+                rawPendingTransfer = null;
+              }
+              const activationTrigger = resolveInitialActivationTrigger({
+                callbackInfo,
+                callbackSession,
+                currentSession,
+                rawPendingTransfer,
+              });
+              await activateAccount(currentSession, guestState, activationTrigger);
             }
           } finally {
             hydratingAuthCountRef.current = Math.max(0, hydratingAuthCountRef.current - 1);
@@ -976,6 +990,18 @@ export default function RamJyotiApp() {
       fetchGlobalJaapTotals().then((global) => { if (global.configured) { setGlobalTotals(global.totals); setGlobalStatus('ready'); } }).catch(() => undefined);
       setAccountMessage('');
     } catch (error) {
+      if (isRegisteredSession(nextSession)) {
+        const candidateTransfer = readPendingGuestTransfer(guestSnapshot);
+        const safeTransfer =
+          candidateTransfer && candidateTransfer.sourceUserId !== nextSession.user.id
+            ? candidateTransfer
+            : null;
+        if (safeTransfer) {
+          setPendingTransfer(safeTransfer);
+          setPendingGuestImport(safeTransfer.snapshot);
+        }
+      }
+      setTransferModalOpen(false);
       setAccountMessage(toSafeUserError(error, 'Could not load your saved Jaap history.'));
       setSession(nextSession);
     } finally { setCloudBusy(false); }
