@@ -9,6 +9,7 @@ import {
   ShieldCheck, Sun, Volume2, VolumeX, X,
 } from 'lucide-react';
 import BrandLogo from '@/components/brand-logo';
+import DualJaapCounters from '@/components/dual-jaap-counters';
 import MaharajDarshan from '@/components/maharaj-darshan';
 import HanumanBhakti from '@/components/hanuman-bhakti';
 import Mala3dExperience from '@/components/mala-3d-experience';
@@ -80,6 +81,11 @@ import {
   withTabLock,
 } from '@/lib/jaap-sync.js';
 import { fetchGlobalJaapTotals, type GlobalJaapTotals } from '@/lib/supabase-public';
+import {
+  resolveGlobalCounterView,
+  resolvePersonalCounterView,
+  shouldRefreshGlobalTotals,
+} from '@/lib/dual-jaap-counters.js';
 
 const STORAGE_KEY = 'maharaj-ji-ram-jyoti-jaap-v1';
 const MIGRATION_KEY = 'mrj-guest-migration-id-v1';
@@ -150,7 +156,10 @@ export default function RamJyotiApp() {
   const [sound, setSound] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [globalTotals, setGlobalTotals] = useState<GlobalJaapTotals | null>(null);
+  const [lastKnownGlobalTotals, setLastKnownGlobalTotals] = useState<GlobalJaapTotals | null>(null);
   const [globalStatus, setGlobalStatus] = useState<'loading' | 'not-configured' | 'ready' | 'error'>('loading');
+  const [personalStatus, setPersonalStatus] = useState<'loading' | 'ready' | 'error'>('ready');
+  const [lastKnownCloudState, setLastKnownCloudState] = useState<JaapState | null>(null);
   const [session, setSession] = useState<RamJyotiSession | null>(null);
   const [cloudBusy, setCloudBusy] = useState(false);
   const [accountMessage, setAccountMessage] = useState('');
@@ -169,6 +178,9 @@ export default function RamJyotiApp() {
   const sessionRef = useRef<RamJyotiSession | null>(null);
   const stateRef = useRef<JaapState>(EMPTY_JAAP_STATE);
   const transferModalRef = useRef<HTMLDivElement | null>(null);
+  const lastGlobalFetchedAtRef = useRef(0);
+  const globalRefreshInFlightRef = useRef(false);
+  const lastKnownCloudByUserRef = useRef<Map<string, JaapState>>(new Map());
   const interactiveAuthAtRef = useRef(0);
   const hydratingAuthCountRef = useRef(0);
   const anonBootstrapDisabledRef = useRef(false);
@@ -178,7 +190,6 @@ export default function RamJyotiApp() {
   const softLaunch = isSoftLaunchMode();
   const isGuestCloud = isAnonymousSession(session);
   const registeredSession = isRegisteredSession(session) ? session : null;
-  const todayCount = mountedTodayKey ? (state.dailyCounts[mountedTodayKey] ?? 0) : 0;
 
   useEffect(() => {
     sessionRef.current = session;
@@ -187,6 +198,32 @@ export default function RamJyotiApp() {
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+
+  const refreshGlobalTotals = useCallback(async ({ force = false }: { force?: boolean } = {}) => {
+    if (!shouldRefreshGlobalTotals({
+      lastFetchedAt: lastGlobalFetchedAtRef.current,
+      force,
+      inFlight: globalRefreshInFlightRef.current,
+    })) {
+      return;
+    }
+    globalRefreshInFlightRef.current = true;
+    try {
+      const result = await fetchGlobalJaapTotals();
+      if (result.configured) {
+        lastGlobalFetchedAtRef.current = Date.now();
+        setGlobalTotals(result.totals);
+        setLastKnownGlobalTotals(result.totals);
+        setGlobalStatus('ready');
+      } else {
+        setGlobalStatus('not-configured');
+      }
+    } catch {
+      setGlobalStatus('error');
+    } finally {
+      globalRefreshInFlightRef.current = false;
+    }
+  }, []);
 
   useEffect(() => {
     if (!showComplete) return;
@@ -394,11 +431,22 @@ export default function RamJyotiApp() {
 
             if (active && currentSession) {
               setAuthError('');
+              let cachedSnapshot: JaapState | null = null;
               try {
                 const cached = localStorage.getItem(CLOUD_OFFLINE_SNAPSHOT_KEY);
                 const parsed = cached ? JSON.parse(cached) : null;
-                if (parsed?.userId === currentSession.user.id && parsed?.state) setState(sanitizeJaapState(parsed.state));
-              } catch { /* Ignore an invalid local offline snapshot. */ }
+                if (parsed?.userId === currentSession.user.id && parsed?.state) {
+                  cachedSnapshot = sanitizeJaapState(parsed.state);
+                  lastKnownCloudByUserRef.current.set(currentSession.user.id, cachedSnapshot);
+                  setLastKnownCloudState(cachedSnapshot);
+                  setState(cachedSnapshot);
+                  setPersonalStatus('ready');
+                } else {
+                  setPersonalStatus('loading');
+                }
+              } catch {
+                setPersonalStatus('loading');
+              }
               setSession(currentSession);
               let rawPendingTransfer: unknown = null;
               try {
@@ -460,6 +508,9 @@ export default function RamJyotiApp() {
       dailyCounts: cloud.dailyCounts,
       lastUpdated: cloud.last_synced_at ?? new Date().toISOString(),
     };
+    lastKnownCloudByUserRef.current.set(activeSession.user.id, nextState);
+    setLastKnownCloudState(nextState);
+    setPersonalStatus('ready');
     setState(nextState);
     return true;
   }, []);
@@ -533,19 +584,26 @@ export default function RamJyotiApp() {
             localStorage.removeItem(CLOUD_OFFLINE_SNAPSHOT_KEY);
             broadcastSyncEvent({ type: 'jaap_updated', userId: activeSession.user.id, syncVersion: cloud.sync_version });
           }
+          void refreshGlobalTotals({ force: true });
         } catch { /* The queue is already durable; the next sync will refresh totals. */ }
       }
     });
-  }, [applyCloudSnapshot, language]);
+  }, [applyCloudSnapshot, language, refreshGlobalTotals]);
 
   useEffect(() => {
     const refreshFromCloud = () => {
+      if (!navigator.onLine) return;
+      void refreshGlobalTotals({ force: false });
       const currentSession = sessionRef.current;
-      if (!currentSession || !navigator.onLine) return;
+      if (!currentSession) return;
       const reqCtx = beginCloudSnapshotRequest(snapshotTrackerRef.current, currentSession.user.id);
       void loadCloudJaapStats(currentSession)
         .then((cloud) => applyCloudSnapshot(currentSession, cloud, reqCtx))
-        .catch(() => undefined);
+        .catch(() => {
+          if (sessionRef.current?.user.id === currentSession.user.id) {
+            setPersonalStatus('error');
+          }
+        });
     };
     const unsubscribeBroadcast = subscribeSyncEvents((payload) => {
       const currentSession = sessionRef.current;
@@ -560,7 +618,11 @@ export default function RamJyotiApp() {
           setTransferModalOpen(false);
           setTransferAccountSnapshot(EMPTY_JAAP_STATE);
         }
-        refreshFromCloud();
+        void refreshGlobalTotals({ force: payload.type === 'transfer_completed' });
+        const reqCtx = beginCloudSnapshotRequest(snapshotTrackerRef.current, currentSession.user.id);
+        void loadCloudJaapStats(currentSession)
+          .then((cloud) => applyCloudSnapshot(currentSession, cloud, reqCtx))
+          .catch(() => undefined);
       }
     });
     const onVisibilityChange = () => {
@@ -596,7 +658,7 @@ export default function RamJyotiApp() {
       window.removeEventListener('focus', refreshFromCloud);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [applyCloudSnapshot]);
+  }, [applyCloudSnapshot, refreshGlobalTotals]);
 
   useEffect(() => {
     const online = () => { setIsOnline(true); if (session) void syncOfflineJaapQueue(session); };
@@ -618,11 +680,15 @@ export default function RamJyotiApp() {
         if (key.startsWith(GUEST_IMPORT_DECISION_KEY_PREFIX)) localStorage.removeItem(key);
       }
       transitionSnapshotIdentity(snapshotTrackerRef.current, sessionRef.current?.user.id ?? null);
+      lastKnownCloudByUserRef.current.clear();
+      setLastKnownCloudState(null);
+      setPersonalStatus('ready');
       setPendingGuestImport(null);
       setPendingTransfer(null);
       setTransferModalOpen(false);
       setPendingOfflineJaap(0);
       setState(EMPTY_JAAP_STATE);
+      void refreshGlobalTotals({ force: true });
     };
     window.addEventListener('mrj-personal-data-deleted', clearPersonalState);
     const restorePersonalState = (event: Event) => {
@@ -637,7 +703,7 @@ export default function RamJyotiApp() {
       window.removeEventListener('mrj-personal-data-deleted', clearPersonalState);
       window.removeEventListener('mrj-personal-data-restored', restorePersonalState);
     };
-  }, [session]);
+  }, [session, refreshGlobalTotals]);
 
   useEffect(() => {
     if (!showComplete) return;
@@ -693,16 +759,8 @@ export default function RamJyotiApp() {
   }, [transferModalOpen]);
 
   useEffect(() => {
-    let active = true;
-    fetchGlobalJaapTotals()
-      .then((result) => {
-        if (!active) return;
-        if (result.configured) { setGlobalTotals(result.totals); setGlobalStatus('ready'); }
-        else setGlobalStatus('not-configured');
-      })
-      .catch(() => { if (active) setGlobalStatus('error'); });
-    return () => { active = false; };
-  }, []);
+    void Promise.resolve().then(() => refreshGlobalTotals({ force: true }));
+  }, [refreshGlobalTotals]);
 
   function readSavedGuestImportDecision(userId: string) {
     try {
@@ -823,8 +881,15 @@ export default function RamJyotiApp() {
           setPendingOfflineJaap(countPendingOfflineJaap(cleaned, activeSession.user.id));
         } catch { /* Preserve queue if parse fails. */ }
       }
-      localStorage.removeItem(PENDING_GUEST_TRANSFER_KEY);
-      localStorage.removeItem(STORAGE_KEY);
+      if (strategy === 'merge') {
+        localStorage.removeItem(PENDING_GUEST_TRANSFER_KEY);
+        localStorage.removeItem(STORAGE_KEY);
+      } else {
+        localStorage.removeItem(PENDING_GUEST_TRANSFER_KEY);
+        if (transferPkg.snapshot.totalJaap > 0) {
+          safeWriteStorage(STORAGE_KEY, JSON.stringify(transferPkg.snapshot));
+        }
+      }
       setPendingGuestImport(null);
       setPendingTransfer(null);
       setTransferModalOpen(false);
@@ -905,13 +970,14 @@ export default function RamJyotiApp() {
 
   async function activateAccount(nextSession: RamJyotiSession, guestSnapshot?: JaapState, trigger: GuestImportTrigger = 'interactive_sign_in') {
     const switchingIdentity = snapshotTrackerRef.current.activeUserId !== nextSession.user.id;
+    let knownForUser = lastKnownCloudByUserRef.current.get(nextSession.user.id) ?? null;
     if (switchingIdentity) {
       transitionSnapshotIdentity(snapshotTrackerRef.current, nextSession.user.id);
       setPendingTransfer(null);
       setPendingGuestImport(null);
       setTransferModalOpen(false);
       setTransferAccountSnapshot(EMPTY_JAAP_STATE);
-      let cachedForUser = EMPTY_JAAP_STATE;
+      let cachedForUser: JaapState | null = knownForUser;
       try {
         const cached = localStorage.getItem(CLOUD_OFFLINE_SNAPSHOT_KEY);
         const parsed = cached ? JSON.parse(cached) : null;
@@ -919,7 +985,19 @@ export default function RamJyotiApp() {
           cachedForUser = sanitizeJaapState(parsed.state);
         }
       } catch { /* Ignore invalid offline snapshot cache. */ }
-      setState(cachedForUser);
+      if (cachedForUser) {
+        knownForUser = cachedForUser;
+        lastKnownCloudByUserRef.current.set(nextSession.user.id, cachedForUser);
+        setLastKnownCloudState(cachedForUser);
+        setState(cachedForUser);
+        setPersonalStatus('ready');
+      } else {
+        setLastKnownCloudState(null);
+        setState(EMPTY_JAAP_STATE);
+        setPersonalStatus('loading');
+      }
+    } else if (!knownForUser) {
+      setPersonalStatus('loading');
     }
     sessionRef.current = nextSession;
     setSession(nextSession);
@@ -991,7 +1069,7 @@ export default function RamJyotiApp() {
 
       setSession(nextSession);
       await syncOfflineJaapQueue(nextSession);
-      fetchGlobalJaapTotals().then((global) => { if (global.configured) { setGlobalTotals(global.totals); setGlobalStatus('ready'); } }).catch(() => undefined);
+      void refreshGlobalTotals({ force: false });
       setAccountMessage('');
     } catch (error) {
       if (isRegisteredSession(nextSession)) {
@@ -1004,6 +1082,9 @@ export default function RamJyotiApp() {
           setPendingTransfer(safeTransfer);
           setPendingGuestImport(safeTransfer.snapshot);
         }
+      }
+      if (snapshotTrackerRef.current.activeUserId === nextSession.user.id) {
+        setPersonalStatus('error');
       }
       setTransferModalOpen(false);
       setAccountMessage(toSafeUserError(error, 'Could not load your saved Jaap history.'));
@@ -1049,7 +1130,9 @@ export default function RamJyotiApp() {
       applyCloudSnapshot(activeSession, cloud, reqCtx);
       broadcastSyncEvent({ type: 'transfer_completed', userId: activeSession.user.id, syncVersion: cloud.sync_version });
       broadcastSyncEvent({ type: 'jaap_updated', userId: activeSession.user.id, syncVersion: cloud.sync_version });
-      fetchGlobalJaapTotals().then((global) => { if (global.configured) { setGlobalTotals(global.totals); setGlobalStatus('ready'); } }).catch(() => undefined);
+      if (choice === 'merge') {
+        void refreshGlobalTotals({ force: true });
+      }
       setAccountMessage(
         choice === 'keep_account'
           ? (language === 'gu' ? 'તમારા એકાઉન્ટનો મૂળ ડેટા સુરક્ષિત રાખવામાં આવ્યો છે.' : language === 'hi' ? 'आपके खाते का मौजूदा डेटा सुरक्षित रखा गया है।' : 'Your existing account Jaap progress has been kept unchanged.')
@@ -1087,6 +1170,8 @@ export default function RamJyotiApp() {
     transitionSnapshotIdentity(snapshotTrackerRef.current, null);
     sessionRef.current = null;
     setSession(null);
+    setLastKnownCloudState(null);
+    setPersonalStatus('ready');
     setPendingGuestImport(null);
     setPendingTransfer(null);
     setTransferModalOpen(false);
@@ -1207,10 +1292,15 @@ export default function RamJyotiApp() {
             lastUpdated: result.last_synced_at ?? next.lastUpdated,
           };
           stateRef.current = syncedState;
+          lastKnownCloudByUserRef.current.set(activeSession.user.id, syncedState);
+          setLastKnownCloudState(syncedState);
+          setPersonalStatus('ready');
           setState(syncedState);
           broadcastSyncEvent({ type: 'jaap_updated', userId: activeSession.user.id, syncVersion: result.sync_version ?? null });
           if (result.mala_completed) setShowComplete(true);
-          fetchGlobalJaapTotals().then((global) => { if (global.configured) { setGlobalTotals(global.totals); setGlobalStatus('ready'); } }).catch(() => undefined);
+          if (!result.duplicate) {
+            void refreshGlobalTotals({ force: true });
+          }
           playSoftTone();
           if ('vibrate' in navigator) navigator.vibrate?.(18);
         } catch (error) {
@@ -1235,6 +1325,9 @@ export default function RamJyotiApp() {
             const next = addOneJaap(baseline);
             safeWriteStorage(CLOUD_OFFLINE_SNAPSHOT_KEY, JSON.stringify({ userId: targetSession.user.id, state: next }));
             stateRef.current = next;
+            lastKnownCloudByUserRef.current.set(targetSession.user.id, next);
+            setLastKnownCloudState(next);
+            setPersonalStatus('ready');
             setState(next);
             if (next.totalMala > baseline.totalMala) setShowComplete(true);
             playSoftTone();
@@ -1281,10 +1374,51 @@ export default function RamJyotiApp() {
     setState((current) => ({ ...current, currentMalaCount: 0 }));
   }
 
-  function scrollTo(id: string) {
+  const scrollTo = useCallback((id: string) => {
     setMobileMenu(false);
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
+  }, []);
+
+  const globalView = useMemo(
+    () =>
+      resolveGlobalCounterView({
+        status: globalStatus,
+        totals: globalTotals,
+        lastKnownTotals: lastKnownGlobalTotals,
+        softLaunch,
+      }),
+    [globalStatus, globalTotals, lastKnownGlobalTotals, softLaunch],
+  );
+
+  const personalView = useMemo(
+    () =>
+      resolvePersonalCounterView({
+        ready,
+        status: session ? personalStatus : 'ready',
+        state,
+        lastKnownState: session ? lastKnownCloudState : null,
+        isRegistered: Boolean(registeredSession),
+        mountedTodayKey,
+      }),
+    [ready, session, personalStatus, state, lastKnownCloudState, registeredSession, mountedTodayKey],
+  );
+
+  const handleRetryGlobal = useCallback(() => {
+    void refreshGlobalTotals({ force: true });
+  }, [refreshGlobalTotals]);
+
+  const handleRetryPersonal = useCallback(() => {
+    const active = sessionRef.current;
+    if (active) {
+      void activateAccount(active, undefined, 'session_restore');
+    }
+  // activateAccount is keyed to the active session identity for explicit manual retries.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleScrollToJaap = useCallback(() => {
+    scrollTo('jaap');
+  }, [scrollTo]);
 
   return (
     <main id="main-content">
@@ -1337,13 +1471,6 @@ export default function RamJyotiApp() {
               <button className="button button-primary" onClick={() => scrollTo('jaap')}><Flame size={17} />राम नाम जाप शुरू करें</button>
               <button className="button button-quiet" onClick={() => scrollTo('global-ram-naam')}>वैश्विक राम नाम संकल्प से जुड़ें<span>↗</span></button>
             </div>
-            {globalStatus === 'ready' && globalTotals && (
-              <div className="hero-global-live" aria-label="Live global Ram Naam Sankalp totals">
-                <div><strong>{formatNumber(globalTotals.total_jaap, language)}</strong><span>{t.globalTotal}</span></div>
-                <div><strong>{formatNumber(globalTotals.today_jaap, language)}</strong><span>{t.globalToday}</span></div>
-                <div><strong>{formatNumber(globalTotals.participants, language)}</strong><span>{t.globalPeople}</span></div>
-              </div>
-            )}
             <div className="hero-footnote"><ShieldCheck size={14} /> Free to use · No account required · No advertisements</div>
           </div>
           <figure className="hero-portrait-card">
@@ -1366,12 +1493,24 @@ export default function RamJyotiApp() {
         <div className="hero-bottom-ornament"><span /><Flower2 size={17} /><span /></div>
       </section>
 
+      <DualJaapCounters
+        language={language}
+        isRegistered={Boolean(registeredSession)}
+        isOnline={isOnline}
+        pendingOfflineJaap={pendingOfflineJaap}
+        globalView={globalView}
+        personalView={personalView}
+        onRetryGlobal={handleRetryGlobal}
+        onRetryPersonal={handleRetryPersonal}
+        onScrollToJaap={handleScrollToJaap}
+      />
+
       <section className="stats-section" aria-label="Personal Jaap summary">
         <div className="stats-grid">
-          <div className="stat-card"><span className="stat-icon"><Sun size={19} /></span><div><strong>{formatNumber(todayCount, language)}</strong><small>{t.today}</small></div></div>
-          <div className="stat-card"><span className="stat-icon"><Heart size={19} /></span><div><strong>{formatNumber(state.totalJaap, language)}</strong><small>{t.total}</small></div></div>
-          <div className="stat-card"><span className="stat-icon"><Flower2 size={19} /></span><div><strong>{formatNumber(state.totalMala, language)}</strong><small>{t.mala}</small></div></div>
-          <div className="stat-card"><span className="stat-icon"><Flame size={19} /></span><div><strong>{formatNumber(state.totalJyoti, language)}</strong><small>{t.jyoti}</small></div></div>
+          <div className="stat-card"><span className="stat-icon"><Sun size={19} /></span><div><strong>{personalView.todayJaap !== null ? formatNumber(personalView.todayJaap, language) : '—'}</strong><small>{t.today}</small></div></div>
+          <div className="stat-card"><span className="stat-icon"><Heart size={19} /></span><div><strong>{personalView.totalJaap !== null ? formatNumber(personalView.totalJaap, language) : '—'}</strong><small>{t.total}</small></div></div>
+          <div className="stat-card"><span className="stat-icon"><Flower2 size={19} /></span><div><strong>{personalView.totalMala !== null ? formatNumber(personalView.totalMala, language) : '—'}</strong><small>{t.mala}</small></div></div>
+          <div className="stat-card"><span className="stat-icon"><Flame size={19} /></span><div><strong>{personalView.totalJyoti !== null ? formatNumber(personalView.totalJyoti, language) : '—'}</strong><small>{t.jyoti}</small></div></div>
         </div>
       </section>
 
@@ -1395,11 +1534,11 @@ export default function RamJyotiApp() {
               <figcaption>{language === 'gu' ? 'કૈંચી ધામ · પ્રેમ, સેવા અને રામ નામ સ્મરણ' : language === 'hi' ? 'कैंची धाम · बाबाजी की प्रेरणा से वैश्विक राम नाम संकल्प' : 'Kainchi Dham · Global Ram Naam Sankalp'}</figcaption>
             </figure>
           </div>
-          {globalStatus === 'ready' && globalTotals ? (
+          {globalView.totalJaap !== null ? (
             <div className="global-stats-grid">
-              <div className="global-stat"><Globe2 size={20} /><strong>{formatNumber(globalTotals.total_jaap, language)}</strong><span>{t.globalTotal}</span></div>
-              <div className="global-stat"><Sun size={20} /><strong>{formatNumber(globalTotals.today_jaap, language)}</strong><span>{t.globalToday}</span></div>
-              <div className="global-stat"><Heart size={20} /><strong>{formatNumber(globalTotals.participants, language)}</strong><span>{t.globalPeople}</span></div>
+              <div className="global-stat"><Globe2 size={20} /><strong>{formatNumber(globalView.totalJaap, language)}</strong><span>{t.globalTotal}</span></div>
+              <div className="global-stat"><Sun size={20} /><strong>{formatNumber(globalView.todayJaap ?? 0, language)}</strong><span>{t.globalToday}</span></div>
+              <div className="global-stat"><Heart size={20} /><strong>{formatNumber(globalView.participants ?? 0, language)}</strong><span>{t.globalPeople}</span></div>
             </div>
           ) : (
             <div className="global-status-card"><Globe2 size={25} /><p>{globalStatus === 'not-configured' ? (softLaunch ? t.globalSoftLaunch : t.globalNotConnected) : globalStatus === 'error' ? t.globalUnavailable : 'Loading community totals…'}</p></div>
